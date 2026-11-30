@@ -229,6 +229,33 @@ on September 28, 2026. The old repository-wide `AGENT_NPM_PUBLISH_ENABLED` switc
 is removed; it no longer controls publication. The first Firefox manual route
 and submission record below remain historical guidance.
 
+## Version 2.0.11 reliability release — preparation, November 30, 2026
+
+This release packages the audit remediation merged from
+[pull request 61](https://github.com/imom39a/lightstreamer-workbench-extension/pull/61):
+listener-callback fidelity, official-client constructor matching, Capture gating
+while no panel is attached, atomic Event History commits with explicit Evidence
+Gaps on the memory fallback, bounded page-message validation, capped panel
+reconnect backoff, and hidden-panel stale Draft reconciliation. Release
+preparation itself is **Non-UI**: both browser versions advance to **2.0.11**,
+listing copy and release/reviewer notes change, and no runtime source, panel
+control, or visual baseline changes.
+
+Manifest permissions, host access, data categories, consent controls, and
+analytics behavior are unchanged from 2.0.10, so no privacy questionnaire or
+policy change is required. Companion **0.1.8** remains the matching published
+companion: the agent tool list and contracts are unchanged, and the packaged
+0.1.8 proof passed against this source. No npm publication is requested.
+
+Before preparation, the Chrome Web Store API reported **2.0.10 PUBLISHED at
+100%** with no pending revision, and Mozilla's public API reported **2.0.10
+public**. `npm run store:assets` regenerated every listing, docs, and site image;
+all of them, including the Local Injection screenshot, match the committed
+assets with zero pixel delta, so the committed images are retained.
+
+Local verification, the frozen CI candidate, and per-store submission outcomes
+are recorded below as they complete. Submission is not public availability.
+
 ## Version 2.0.10 privacy wording submission — November 3, 2026
 
 The maintainer selected full payload inspection with clearer privacy wording.

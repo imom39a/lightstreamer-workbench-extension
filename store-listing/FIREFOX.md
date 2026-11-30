@@ -1,4 +1,12 @@
-# Firefox listing: 2.0.10 publicly available
+# Firefox listing: 2.0.11 candidate
+
+Version **2.0.11** contains reliability fixes for Capture, Event History, and
+panel reconnection. Permissions, host access, native data categories, consent
+controls, and analytics behavior are unchanged from 2.0.10. Release and reviewer
+notes are in [firefox-submission.json](firefox-submission.json). Submission,
+review, and public availability are recorded in RELEASE.md once they happen.
+
+## Previous release: 2.0.10 publicly available
 
 Version **2.0.10** clarifies the privacy wording while retaining full inspection,
 the existing native data categories, analytics consent, and Agent access controls.
@@ -32,8 +40,8 @@ this listing check does not add signed-install verification evidence.
 - License: Apache License 2.0.
 - Platform: desktop Firefox 140+ on Windows, macOS, and Linux; private browsing disabled.
 - Distribution: public listing on addons.mozilla.org, automatic public availability after approval if offered.
-- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.0.10.zip`.
-- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.0.10.zip`.
+- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.0.11.zip`.
+- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.0.11.zip`.
 - Icon: `public/icons/icon-128.png`.
 - Screenshots: the five shared Workbench panel screenshots in `store-listing/screenshots/`, in the order recorded in [LISTING.md](LISTING.md).
 - Homepage: <https://imom39a.github.io/lightstreamer-workbench-extension/>.

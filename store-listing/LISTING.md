@@ -46,10 +46,10 @@ https://imom39a.github.io/lightstreamer-workbench-extension/privacy/
 
 ## Detailed Description
 
-The description and reviewer instructions below are prepared for extension 2.0.10 with matching companion 0.1.8. The same product version is prepared separately for Firefox. Chrome accepted the exact frozen 2.0.10 upload and review submission on November 3, 2026 (November 4 UTC); the API confirms PENDING_REVIEW. Firefox 2.0.10 is publicly available. Chrome public availability remains pending. See RELEASE.md for source, hashes and receipts. Historical records below retain their original versions.
+The description and reviewer instructions below are prepared for extension 2.0.11 with matching companion 0.1.8. The same product version is prepared separately for Firefox. Chrome and Firefox both publicly offered 2.0.10 on November 30, 2026. Current upload, submission, and public availability for 2.0.11 must be verified in each publisher dashboard; see RELEASE.md for source, hashes and receipts. Historical records below retain their original versions.
 
 ```text
-New in 2.0.10: clearer privacy information about captured application data, MCP sharing, and usage analytics. Full payload inspection and the existing data-category disclosures are retained. Companion 0.1.8 supports Chrome and desktop Firefox through one local companion. Both extensions use the same product version.
+New in 2.0.11: more reliable Capture, Event History, and panel recovery. Permissions, data categories, and analytics are unchanged. Companion 0.1.8 supports Chrome and desktop Firefox through one local companion. Both extensions use the same product version.
 
 Lightstreamer Workbench adds a Chrome DevTools panel for applications that use the official Lightstreamer Web Client.
 
@@ -128,18 +128,19 @@ store-listing/promo/marquee-promo-tile.png
 Version:
 
 ```text
-2.0.10
+2.0.11
 ```
 
 What's new:
 
 ```text
-Clarifies why the store lists sensitive-data categories and how captured application data differs from usage analytics.
+Reliability fixes for Capture, Event History, and the DevTools panel. Permissions, data categories, consent controls, and analytics defaults are unchanged.
 
-- Explains that sensitive information can occur in inspected Lightstreamer field values, keys, and Client Messages.
-- Describes temporary browser storage, deliberate exports/copies, and requested MCP sharing separately from analytics.
-- Explains that inspected URLs and application location values do not require browser-history or device-location access.
-- Retains full inspection, existing data-category disclosures, permissions, consent controls, and analytics defaults.
+- Follows an application that replaces its subscription listener callback after adding the listener, so Capture and Local Injection reach the current callback.
+- Instruments only constructors shaped like the official Lightstreamer Web Client; unrelated page globals named Subscription or LightstreamerClient are left alone.
+- Lowers overhead on the inspected page while no Workbench panel is open; an opened panel still learns existing clients through sync.
+- Event History never commits a partial batch, and records an explicit Evidence Gap instead of silent retention if older history cannot be moved to memory.
+- The panel reconnects with capped backoff, and a stale reviewed Draft returns to Edit even while the panel is hidden.
 - Continues to support companion 0.1.8.
 ```
 

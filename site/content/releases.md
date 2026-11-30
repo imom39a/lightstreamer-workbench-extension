@@ -1,8 +1,14 @@
-## Extension 2.0.10 — Firefox available; Chrome in review
+## Extension 2.0.11 — reliability candidate
 
-Version **2.0.10** is available from [Firefox Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) and is pending Chrome Web Store review. It clarifies why the stores list sensitive-data categories and separates captured application Evidence, requested MCP sharing, and usage analytics. Full inspection, existing data-category disclosures, permissions, consent controls, and analytics defaults are retained. The companion remains **0.1.8**.
+Version **2.0.11** is being prepared for Chrome and Firefox. It makes Capture follow listener callbacks that the application replaces, instruments only official Lightstreamer Web Client constructors, lowers page overhead while no panel is open, keeps Event History commits atomic with explicit Evidence Gaps, and makes the panel reconnect more robustly. Permissions, data categories, consent controls, and analytics defaults are unchanged. The companion remains **0.1.8**.
 
-Read [Privacy]({{site}}privacy/#why-the-stores-list-sensitive-data) for the explanation. Firefox availability is confirmed. Chrome continues to offer 2.0.9 while Google reviews 2.0.10.
+This candidate is not yet a public Store release. Use the published 2.0.10 links below until store availability is confirmed.
+
+## Extension 2.0.10 for Chrome and Firefox
+
+Version **2.0.10** is available from the [Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) and [Firefox Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/); both public listings were checked on **November 30, 2026**. It clarifies why the stores list sensitive-data categories and separates captured application Evidence, requested MCP sharing, and usage analytics. Full inspection, existing data-category disclosures, permissions, consent controls, and analytics defaults are retained. The companion remains **0.1.8**.
+
+Read [Privacy]({{site}}privacy/#why-the-stores-list-sensitive-data) for the explanation.
 
 ## Extension 2.0.9 for Chrome and Firefox; MCP companion 0.1.8
 
