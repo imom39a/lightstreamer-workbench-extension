@@ -285,16 +285,22 @@ Manifest SHA-256 is `e1fcd5b873a408ebff3d5802c358c6c65e6dbd8f576b7cfdbefb406cd83
 The frozen Chrome manifest declares version 2.0.11, `storage`, and the Google
 Analytics host permission only.
 
-**Chrome is submitted.** On November 30, 2026, the maintainer-authorized manual
+**Both browsers are submitted.** On November 30, 2026, the maintainer-authorized manual
 API path, using an in-memory scoped token, uploaded the exact frozen Chrome ZIP
 once: `SUCCEEDED`, version **2.0.11**. `DEFAULT_PUBLISH`, warnings blocking,
 review required, and 100% distribution returned `PENDING_REVIEW`. A separate
 status read confirmed **2.0.11 PENDING_REVIEW** and **2.0.10 PUBLISHED at 100%**.
 No dashboard listing copy, screenshots, or privacy answers were changed.
 
-**Firefox is pending manual submission** of the exact frozen Firefox ZIP, its
-paired reviewer source, and the committed release and reviewer notes through the
-Mozilla Developer Hub. Companion 0.1.8 remains published; no npm publication was
+**Firefox is submitted.** On December 1, 2026, the maintainer submitted the
+exact frozen Firefox ZIP, its paired reviewer source, and the committed release
+and reviewer notes through the authenticated Mozilla Developer Hub. This manual
+submission does not change the frozen manifest's `firefox: false` automatic
+publication intent. Mozilla's public API then answered `401` for version
+2.0.11 (an existing, non-public version; an unknown version answers `404`) and
+still listed **2.0.10 public** as the current version, consistent with
+**Awaiting Review**. The upload UUID and version and file IDs were not captured
+in this record. Companion 0.1.8 remains published; no npm publication was
 requested. Store approval is asynchronous; do not reupload an accepted package.
 
 ## Version 2.0.10 privacy wording submission — November 3, 2026

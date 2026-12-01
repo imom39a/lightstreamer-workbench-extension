@@ -1,10 +1,12 @@
-# Firefox listing: 2.0.11 candidate
+# Firefox listing: 2.0.11 submitted, awaiting review
 
 Version **2.0.11** contains reliability fixes for Capture, Event History, and
 panel reconnection. Permissions, host access, native data categories, consent
 controls, and analytics behavior are unchanged from 2.0.10. Release and reviewer
-notes are in [firefox-submission.json](firefox-submission.json). Submission,
-review, and public availability are recorded in RELEASE.md once they happen.
+notes are in [firefox-submission.json](firefox-submission.json). Submitted
+December 1, 2026, from frozen source `b48e7f024e97c9380dc394c2401eac749f62355c`,
+the same as Chrome 2.0.11. Public availability is recorded in RELEASE.md once
+Mozilla approves it.
 
 ## Previous release: 2.0.10 publicly available
 
