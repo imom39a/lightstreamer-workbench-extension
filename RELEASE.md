@@ -253,8 +253,49 @@ public**. `npm run store:assets` regenerated every listing, docs, and site image
 all of them, including the Local Injection screenshot, match the committed
 assets with zero pixel delta, so the committed images are retained.
 
-Local verification, the frozen CI candidate, and per-store submission outcomes
-are recorded below as they complete. Submission is not public availability.
+Local preparation from `npm ci` on Darwin arm64 passed type checking, lint
+(0 errors), documentation checks, the serialized release plan (1,602 + 268 + 358
+tests, four existing skips), both production builds, and `web-ext@10.7.0 lint`
+(0 errors; the known desktop-only Android-version and two generated React DOM
+`innerHTML` warnings).
+
+The release source is `b48e7f024e97c9380dc394c2401eac749f62355c` on `main`.
+[Release run 46528250524](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/46528250524)
+was dispatched with every channel off, so it froze a **verification**-analytics
+candidate that is not a store package. Its attempt 1 failed only in the
+browser-diagnostics self-test (`ENOTEMPTY` removing the disposable Chrome
+profile) before the official-client/MCP journey ran; attempt 2 passed every gate.
+
+[Release run 46536170337](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/46536170337)
+was dispatched with `publish_chrome` only, which freezes **production**
+analytics. Receipt `workbench-release-verification-1` reports all nine gate
+groups successful on attempt 1. Its Chrome publisher stopped with
+`RELEASE_CHROME_CONFIG` before any remote operation, because the `chrome-store`
+environment holds no credential; the receipt records no operations.
+`workbench-frozen-release-46536170337` retains the bundle for 90 days. The frozen
+Chrome ZIP is byte-identical to the locally built production ZIP.
+
+| Frozen artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Chrome `lightstreamer-workbench-v2.0.11.zip` | 562,640 | `ba017eb3a97eeb4b1b53503497c3f8fa144feb3bb83bf7994aaf517fa4e12d79` |
+| Firefox `lightstreamer-workbench-firefox-v2.0.11.zip` | 565,048 | `981157e1962f8ef0401dfe54bb6ba57ee7d4c8422d69fdbd0a8127fe1838b775` |
+| Firefox reviewer source | 1,009,584 | `e1490fd5b95c54ac5bef363561590323e571bc6abfb374156c19e5b01f2f5a71` |
+
+Manifest SHA-256 is `e1fcd5b873a408ebff3d5802c358c6c65e6dbd8f576b7cfdbefb406cd8356882`.
+The frozen Chrome manifest declares version 2.0.11, `storage`, and the Google
+Analytics host permission only.
+
+**Chrome is submitted.** On November 30, 2026, the maintainer-authorized manual
+API path, using an in-memory scoped token, uploaded the exact frozen Chrome ZIP
+once: `SUCCEEDED`, version **2.0.11**. `DEFAULT_PUBLISH`, warnings blocking,
+review required, and 100% distribution returned `PENDING_REVIEW`. A separate
+status read confirmed **2.0.11 PENDING_REVIEW** and **2.0.10 PUBLISHED at 100%**.
+No dashboard listing copy, screenshots, or privacy answers were changed.
+
+**Firefox is pending manual submission** of the exact frozen Firefox ZIP, its
+paired reviewer source, and the committed release and reviewer notes through the
+Mozilla Developer Hub. Companion 0.1.8 remains published; no npm publication was
+requested. Store approval is asynchronous; do not reupload an accepted package.
 
 ## Version 2.0.10 privacy wording submission — November 3, 2026
 
