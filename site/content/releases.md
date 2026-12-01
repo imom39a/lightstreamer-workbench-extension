@@ -1,8 +1,8 @@
-## Extension 2.0.11 — reliability candidate
+## Extension 2.0.11 — submitted to both stores
 
-Version **2.0.11** is being prepared for Chrome and Firefox. It makes Capture follow listener callbacks that the application replaces, instruments only official Lightstreamer Web Client constructors, lowers page overhead while no panel is open, keeps Event History commits atomic with explicit Evidence Gaps, and makes the panel reconnect more robustly. Permissions, data categories, consent controls, and analytics defaults are unchanged. The companion remains **0.1.8**.
+Version **2.0.11** was submitted to the Chrome Web Store on **November 30, 2026** and to Firefox Mozilla Add-ons on **December 1, 2026**, and is awaiting review in both. It makes Capture follow listener callbacks that the application replaces, instruments only official Lightstreamer Web Client constructors, lowers page overhead while no panel is open, keeps Event History commits atomic with explicit Evidence Gaps, and makes the panel reconnect more robustly. Permissions, data categories, consent controls, and analytics defaults are unchanged. The companion remains **0.1.8**.
 
-This candidate is not yet a public Store release. Use the published 2.0.10 links below until store availability is confirmed.
+Until each store approves it, both continue to offer 2.0.10 through the links below.
 
 ## Extension 2.0.10 for Chrome and Firefox
 
