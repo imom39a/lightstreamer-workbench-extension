@@ -8,7 +8,6 @@ import {
   type DiagnosticObservationJournal
 } from "./diagnostic-observation";
 import type { LightstreamerEventEnvelope } from "./event-envelope";
-import { toPersistableEventEnvelope } from "./event-envelope";
 import { createCommandStateProjections } from "./command-state";
 import { isTopologyAbsoluteRecord, type TopologyAbsoluteRecord } from "../bridge/messages";
 
@@ -68,6 +67,7 @@ export function createSubscriptionDiagnosticProducer(): SubscriptionDiagnosticPr
       try {
         if (entry.candidate.kind === "topology-checkpoint") {
           const checkpoint = entry.candidate.checkpoint;
+          if (typeof checkpoint.pageEpoch === "string") commandProjections.activatePage(checkpoint.pageEpoch);
           indexCommittedTopologyCheckpoint(checkpoint, subscriptionIdentities);
           const status = checkpointCoverageStatus(checkpoint);
           if (status) topologyCoverage = Object.freeze({ status, boundary: evidenceBoundary(entry) });
@@ -87,7 +87,7 @@ export function createSubscriptionDiagnosticProducer(): SubscriptionDiagnosticPr
           return Object.freeze(proposals);
         }
         const event = entry.candidate;
-        const commandEvent = Object.freeze({ ...toPersistableEventEnvelope(event), id: commandReducerEventId(entry) });
+        const commandEvent = Object.freeze({ ...event, id: commandReducerEventId(entry) });
         commandProjections.apply(commandEvent);
         const establishment = subscriptionEstablishmentProposals(entry, event, subscriptionIdentities, snapshotPhases, snapshotConditions, establishmentCounts);
         const snapshot = snapshotDiagnosticProposals(entry, event, subscriptionIdentities, snapshotPhases, snapshotConditions);

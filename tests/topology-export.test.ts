@@ -73,6 +73,27 @@ describe("Topology structured export", () => {
     );
   });
 
+  it("redacts composite identities independently for item names and opaque keys, including inferred children", () => {
+    const state = topologyFixture();
+    const generation = state.clients[0].sessions[0].subscriptions[0].commandGenerations.at(-1)!;
+    const item = "item:private/α";
+    const key = " key:private/β ";
+    generation.itemId = "item:subscription-1:" + item;
+    generation.key = key;
+    generation.id = ["command-generation", "subscription-1", generation.itemId, key, "1"].join(":");
+    generation.inferredChildren.push({
+      id: "inferred-child:" + generation.id + ":callback", label: "Inferred child", key,
+      captureKind: "lost-updates", callback: "callback", provenance: "inferred-second-level", captureSequence: 31
+    });
+    for (const [category, hidden, kept] of [["command-keys", key, item], ["item-names", item, key]] as const) {
+      const snapshot = createTopologyStructuredSnapshot(state, projectionStatus(), { redact: [category] });
+      for (const artifact of [serializeTopologySnapshot(snapshot), renderTopologyHtmlReport(snapshot)]) {
+        expect(artifact).not.toContain(hidden);
+        expect(artifact).toContain(kept);
+      }
+    }
+  });
+
   it("includes complete evidence only when explicitly requested", () => {
     const snapshot = createTopologyStructuredSnapshot(topologyFixture(), projectionStatus(), {
       generatedAt: 1,

@@ -586,12 +586,18 @@ function emptyLogicalUpdateIdentity(): ActivityLogicalUpdateIdentity {
 }
 
 function logicalIdentity(entry: ActivityEvidence): string | null {
-  return entry.event.logicalEventId ? `identity:${entry.event.logicalEventId}` : metricOwnerIdentity(entry);
+  // Activity counts the page's ItemUpdate object once, even if listener
+  // deliveries carry different attribution. Page-local IDs restart on reload.
+  const { logicalEventId, topology } = entry.event;
+  return logicalEventId ? JSON.stringify([topology?.pageEpoch, logicalEventId]) : metricOwnerIdentity(entry);
 }
 
 function metricOwnerIdentity(entry: ActivityEvidence): string | null {
   if (entry.event.listener && entry.event.listener.metricOwner !== true) return null;
-  return `owner:${eventSubscriptionId(entry.event) ?? "?"}:${eventItemName(entry.event) ?? eventItemPosition(entry.event) ?? "?"}:${entry.event.timestamp}`;
+  return JSON.stringify([
+    "owner", entry.event.topology?.pageEpoch, eventSubscriptionId(entry.event),
+    eventItemName(entry.event) ?? eventItemPosition(entry.event), entry.event.timestamp
+  ]);
 }
 
 /** Returns whether one accepted Evidence entry belongs to the supplied Activity view. */

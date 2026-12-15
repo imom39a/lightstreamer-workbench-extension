@@ -9,6 +9,9 @@ export type EventDirection = "inbound" | "outbound";
 export type EventSource = "server" | "synthetic" | "application" | "workbench";
 export type EventCaptureSource = "listener" | "wire";
 
+/** Keep the same late-delivery window for live Topology and COMMAND replay. */
+export const MAX_RETIRED_PAGE_EPOCHS = 16;
+
 export type EventSemanticValueState = {
   state:
     | "requested"
@@ -174,6 +177,16 @@ export type LightstreamerEventEnvelope = {
   /** Ephemeral semantic evidence for topology reconstruction; never persisted. */
   topology?: TopologyObservation;
 };
+
+/** Listener update IDs are allocated within one instrumented page. Only
+ * explicit identities prove that two deliveries share a Logical Update. */
+export function logicalUpdateIdentity(event: LightstreamerEventEnvelope): string | null {
+  if (!event.logicalEventId) return null;
+  return JSON.stringify([
+    event.topology?.pageEpoch, event.client?.id, event.client?.sessionId,
+    event.subscription?.id, event.logicalEventId
+  ]);
+}
 
 export type PersistableLightstreamerEventEnvelope = Omit<
   LightstreamerEventEnvelope,

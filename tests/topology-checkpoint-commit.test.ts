@@ -29,6 +29,24 @@ const PAGE_EPOCH = "ticket09-page";
 const PANEL_SESSION_ID = "panel-00000000-0000-4000-8000-000000000009";
 
 describe("history-impl-09 topology cutover", () => {
+  it("recovers the active page from a committed checkpoint when no live callbacks follow", async () => {
+    const history = await createMemoryEventHistoryForTests({ panelSessionId: PANEL_SESSION_ID });
+    const previousPage = { ...observation("ticket09-subscription", 1), pageEpoch: "previous" };
+    const previous = createEventNormalizer().normalize(topologyCapture(previousPage));
+    await history.offer(previous).settled;
+    await history.offer(checkpointCandidate(checkpointFrames())).settled;
+    const runtime = createWorkbenchRuntime({ history, scheduler: immediateScheduler() });
+    try {
+      await settle();
+      expect(runtime.agent!.status().pageEpoch).toBe(PAGE_EPOCH);
+      await history.offer({ ...previous, id: "delayed" }).settled;
+      await settle();
+      expect(runtime.agent!.status().pageEpoch).toBe(PAGE_EPOCH);
+    } finally {
+      await runtime.disposeAndWait();
+    }
+  });
+
   it("keeps changed live observations in distinct candidates for one pending syncId", () => {
     const sequence = checkpointFrames("pending-live-observation-sync");
 

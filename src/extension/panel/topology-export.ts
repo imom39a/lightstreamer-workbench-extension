@@ -476,18 +476,27 @@ function snapshotSubscription(
   };
 }
 
+// Both generation IDs and inferred child IDs embed the item identity and
+// opaque COMMAND key. Never try to parse application-controlled delimiters.
+function generationIdentity(id: string, context: SnapshotContext): string {
+  for (const category of ["identifiers", "command-keys", "item-names"] as const) {
+    if (context.redacted.has(category)) return `[REDACTED:${category}]`;
+  }
+  return id;
+}
+
 function snapshotGeneration(
   generation: TopologyCommandGeneration,
   context: SnapshotContext
 ): Record<string, unknown> {
   return {
-    id: sensitive(generation.id, "identifiers", context),
+    id: generationIdentity(generation.id, context),
     itemId: itemIdentity(generation.itemId, context),
     key: sensitive(generation.key, "command-keys", context),
     command: generation.command,
     captureSequence: generation.captureSequence,
     inferredChildren: generation.inferredChildren.map((child) => ({
-      id: sensitive(child.id, "identifiers", context),
+      id: generationIdentity(child.id, context),
       label: sensitive(child.label, "identifiers", context),
       key: sensitive(child.key, "command-keys", context),
       captureKind: child.captureKind,

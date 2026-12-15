@@ -273,6 +273,50 @@ describe("COMMAND state reducer", () => {
       .toMatchObject({ state: "key-absent" });
   });
 
+  it("deduplicates only proven fan-out and preserves the first delivery through replay", () => {
+    const first = { ...commandEvent("first"), logicalEventId: "update-1" };
+    const events = [
+      first,
+      { ...first, id: "second", listener: { id: "listener-2" } },
+      { ...first, id: "equal-payload", logicalEventId: "update-2" },
+      { ...commandEvent("different-sub", { subscriptionId: "subscription-2" }), logicalEventId: "update-1" },
+      commandEvent("unidentified-1"),
+      commandEvent("unidentified-2")
+    ];
+    const index = createCommandStateIndex();
+    for (const event of events) index.apply(event);
+    const replay = reduceCommandState(events);
+    expect(index.snapshot()).toEqual(replay);
+    expect(firstItem(replay).lifecycle.map(entry => entry.eventId)).toEqual([
+      "first", "equal-payload", "unidentified-1", "unidentified-2"
+    ]);
+    expect(replay.subscriptions[1].items[0].lifecycleTotal).toBe(1);
+    index.clear();
+    index.apply(first);
+    expect(firstItem(index.snapshot()).lifecycleTotal).toBe(1);
+  });
+
+  it("retires both COMMAND projections on a new page checkpoint and ignores delayed old deliveries", () => {
+    const projections = createCommandStateProjections();
+    const server = { ...commandEvent("old"), logicalEventId: "update-1", topology: {
+      version: 1 as const, kind: "item-observed" as const, pageEpoch: "old", captureSequence: 1,
+      provenance: { instrumentationSource: "official-public-api" as const },
+      coverage: { status: "complete" as const, getters: {} }
+    } };
+    projections.apply(server);
+    projections.apply({ ...commandEvent("local", { key: "local", synthetic: true, source: "synthetic" }), logicalEventId: "update-1" });
+    projections.activatePage("old");
+    expect(firstItem(projections.snapshot("local-effective")).activeRows).toHaveLength(2);
+    expect(firstItem(projections.snapshot("observed-server")).activeRows).toHaveLength(1);
+    projections.activatePage("new");
+    projections.apply({ ...server, id: "late", logicalEventId: "update-2" });
+    for (const projection of ["observed-server", "local-effective"] as const) {
+      expect(projections.snapshot(projection).subscriptions).toEqual([]);
+    }
+    projections.apply({ ...server, id: "new", topology: { ...server.topology, pageEpoch: "new" } });
+    expect(firstItem(projections.snapshot("observed-server")).activeRows[0].origin.eventId).toBe("new");
+  });
+
   it("deduplicates a successfully projected Local Injection when retained history echoes it", () => {
     const projections = createCommandStateProjections();
     const server = commandEvent("event-dedupe-server", {

@@ -1,4 +1,4 @@
-import { ItemUpdate, LightstreamerClient, Subscription } from "lightstreamer-client-web";
+import { type ClientListener, type SubscriptionListener, ItemUpdate, LightstreamerClient, Subscription } from "lightstreamer-client-web";
 import {
   PAGE_CLIENT_MESSAGE_RECIPE_ADAPTER_GLOBAL,
   PAGE_CLIENT_MESSAGE_RECIPE_ADAPTER_VERSION
@@ -198,18 +198,19 @@ function parseModel(value: unknown): FixtureModel | null {
 const constructors = fixtureConstructors();
 const client = new constructors.LightstreamerClient(window.location.origin, "LSEW_FIXTURE");
 client.connectionOptions.setForcedTransport("WS-STREAMING");
-client.addListener({
+// Exercise read-only callbacks through both installed-browser fixture journeys.
+client.addListener(Object.freeze<ClientListener>({
   onStatusChange(status) {
     setConnectionState(status);
   },
   onServerError(code, message) {
     setConnectionState(`server error ${code}: ${message}`);
   }
-});
+}));
 
 const subscription = new constructors.Subscription("COMMAND", [ITEM], FIELDS);
 subscription.setRequestedSnapshot("yes");
-subscription.addListener({
+subscription.addListener(Object.freeze<SubscriptionListener>({
   onSubscription() {
     setConnectionState("SUBSCRIBED");
   },
@@ -219,7 +220,7 @@ subscription.addListener({
   onSubscriptionError(code, message) {
     setConnectionState(`subscription error ${code}: ${message}`);
   }
-});
+}));
 
 (window as FixtureWindow).LSEW_MUTATE_FIXTURE = { client, subscription };
 client.subscribe(subscription);

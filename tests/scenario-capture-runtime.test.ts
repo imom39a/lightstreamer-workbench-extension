@@ -226,13 +226,21 @@ describe("Scenario retained Capture workspace", () => {
   });
 
   it.each(["epoch", "schema"])("treats metadata eligibility as provisional and atomically rejects a chosen Source with incompatible %s", async mismatch => {
-    const {runtime, history, executor} = await setup(5, undefined, "current-page");
+    // Establish the previous page before opening the Scenario. A delayed
+    // delivery from it is still Evidence, but cannot restore a retired target.
+    const previousPage = { version: 1 as const, kind: "item-observed" as const, pageEpoch: "different-page",
+      captureSequence: 1, provenance: { instrumentationSource: "official-public-api" as const },
+      coverage: { status: "complete" as const, getters: {} } };
+    const prior = mismatch === "epoch" ? createAuthoritativeHistory({
+      precommitted: [{ ...event("previous-page"), topology: previousPage }]
+    }) : undefined;
+    const {runtime, history, executor} = await setup(5, prior, "current-page");
     try {
       const bad = event("incompatible-source");
-      if (mismatch === "epoch") bad.topology = {version:1,kind:"item-observed",pageEpoch:"different-page",captureSequence:10,provenance:{instrumentationSource:"official-public-api"},coverage:{status:"complete",getters:{}}};
+      if (mismatch === "epoch") bad.topology = { ...previousPage, captureSequence: 10 };
       else bad.subscription = {...bad.subscription!, fields:["command","key","value","extra"]};
       await history.offer(bad).settled;
-      if (mismatch === "epoch") await history.offer({...event("restore-current-page"),topology:{version:1,kind:"item-observed",pageEpoch:"current-page",captureSequence:11,provenance:{instrumentationSource:"official-public-api"},coverage:{status:"complete",getters:{}}}}).settled;
+      expect(runtime.agent!.status().pageEpoch).toBe("current-page");
       runtime.dispatch({type:"refresh-scenario-captures"});
       await vi.waitFor(() => expect(runtime.getSnapshot().scenario!.captureWorkspace.queryState).toBe("ready"));
       const rows = runtime.getSnapshot().scenario!.captureWorkspace.rows;

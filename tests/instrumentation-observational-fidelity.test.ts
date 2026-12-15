@@ -31,6 +31,12 @@ class DispatchingSubscription {
     this.listeners.push(listener);
     (listener.onListenStart as (() => void) | undefined)?.();
   }
+  removeListener(listener: Listener) {
+    const index = this.listeners.indexOf(listener);
+    if (index === -1) return;
+    this.listeners.splice(index, 1);
+    (listener.onListenEnd as (() => void) | undefined)?.();
+  }
   getListeners() { return [...this.listeners]; }
   // The official client reads the callback from the registered listener on every dispatch.
   dispatch(update: unknown) {
@@ -67,6 +73,41 @@ function install() {
 }
 
 describe("subscription listener proxy fidelity", () => {
+  it("preserves frozen callback results, errors and removal by original identity", () => {
+    const { host } = install();
+    const subscription = new host.Subscription();
+    const failure = new Error("application error");
+    const handler = vi.fn().mockReturnValueOnce(42).mockImplementationOnce(() => { throw failure; });
+    const listener = Object.freeze({ onItemUpdate: handler, onListenEnd: vi.fn() });
+    subscription.addListener(listener);
+    const update = itemUpdate("1");
+    const invoke = () => (subscription.listeners[0].onItemUpdate as (update: unknown) => unknown)(update);
+    expect(invoke()).toBe(42);
+    expect(invoke).toThrow(failure);
+    subscription.removeListener(listener);
+    expect(subscription.getListeners()).toEqual([]);
+    expect(listener.onListenEnd.mock.contexts).toEqual([listener]);
+    subscription.dispatch(update);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves identity, lifecycle and callback receivers when a listener freezes after registration", () => {
+    const { host, captures } = install();
+    const subscription = new host.Subscription();
+    const handler = vi.fn();
+    const start = vi.fn();
+    const listener = { onListenStart: start, onItemUpdate: handler };
+    subscription.addListener(listener);
+    Object.freeze(listener);
+    const update = itemUpdate("1");
+    subscription.dispatch(update);
+    expect(subscription.getListeners()[0]).toBe(listener);
+    expect(start.mock.contexts[0]).toBe(listener);
+    expect(handler.mock.contexts[0]).toBe(listener);
+    expect(handler).toHaveBeenCalledWith(update);
+    expect(captures().filter(message => message.kind === "item-update")).toHaveLength(1);
+  });
+
   it("dispatches to a callback the application reassigns after addListener", () => {
     const { host, captures } = install();
     const subscription = new host.Subscription();

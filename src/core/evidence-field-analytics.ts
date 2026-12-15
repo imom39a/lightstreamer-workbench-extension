@@ -1,5 +1,5 @@
 import { containsCredentialJson, isCredentialFieldName } from "./credential-field";
-import type { LightstreamerEventEnvelope, ItemUpdateFieldValueState } from "./event-envelope";
+import { logicalUpdateIdentity, type LightstreamerEventEnvelope, type ItemUpdateFieldValueState } from "./event-envelope";
 export type EvidenceFieldScalar = string | number | boolean | null;
 export type EvidenceFieldPredicate = Readonly<{ field: string } & (
   | { op: "eq"; value: EvidenceFieldScalar }
@@ -77,8 +77,8 @@ export function createEvidenceFieldQuery(predicates?: readonly EvidenceFieldPred
     matchingEvidenceRecords++;
     if (request.unit === "distinct-logical-updates") {
       if (event.kind !== "item-update") return result;
-      if (!event.logicalEventId) { missingLogicalIds++; return result; }
-      const logicalId = JSON.stringify([event.client?.id, event.client?.sessionId, event.subscription?.id, event.logicalEventId]);
+      const logicalId = logicalUpdateIdentity(event);
+      if (!logicalId) { missingLogicalIds++; return result; }
       if (logicalIds.has(logicalId)) return result;
       logicalIds.add(logicalId);
     }

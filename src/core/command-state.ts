@@ -1,4 +1,5 @@
-import { type EventItem, type EventSubscription, type ItemUpdateFieldValueState, type LightstreamerEventEnvelope } from "./event-envelope";
+import { BoundedSet } from "./bounded-map";
+import { logicalUpdateIdentity, MAX_RETIRED_PAGE_EPOCHS, type EventItem, type EventSubscription, type ItemUpdateFieldValueState, type LightstreamerEventEnvelope } from "./event-envelope";
 
 export type CommandFieldValue = string | number | boolean | null;
 export type CommandFields = Record<string, CommandFieldValue>;
@@ -228,6 +229,8 @@ export type CommandStateProjection = "observed-server" | "local-effective";
  * advance only the locally effective projection.
  */
 export type CommandStateProjections = {
+  /** A committed checkpoint can introduce a page before its first live update. */
+  activatePage(pageEpoch: string): void;
   apply(event: LightstreamerEventEnvelope, evidence?: CommandEvidenceIdentity): void;
   clear(): void;
   snapshot(projection: CommandStateProjection): CommandState;
@@ -277,15 +280,14 @@ const SUPPORTED_COMMANDS = new Set<CommandLifecycleCommand>(["ADD", "UPDATE", "D
 const APPLIED_PROJECTION_EVENT_DEDUP_LIMIT = 4_096;
 
 export function reduceCommandState(events: readonly LightstreamerEventEnvelope[]): CommandState {
-  const accumulator = createCommandStateAccumulator();
-  for (const event of events) {
-    applyCommandEvent(accumulator, event);
-  }
-  return commandStateFromAccumulator(accumulator);
+  const index = createCommandStateIndex();
+  for (const event of events) index.apply(event);
+  return index.snapshot();
 }
 
 export function createCommandStateIndex(): CommandStateIndex {
-  return createCommandStateIndexController().index;
+  const index = createCommandStateIndexController().index;
+  return { ...index, ...commandInput(index.apply, index.clear) };
 }
 
 type CommandStateIndexController = Readonly<{ index: CommandStateIndex; readKey(input: CommandStateInspectionInput): CommandKeyStateRead; readRows(input: CommandRowsInput): CommandRowsRead }>;
@@ -320,30 +322,16 @@ function createCommandStateIndexController(
 export function createCommandStateProjections(): CommandStateProjections {
   const observedServer = createCommandStateIndexController();
   const localEffective = createCommandStateIndexController();
-  const appliedEventIds = new Set<string>();
+  const input = commandInput((event, evidence) => {
+    if (!isLocalInjectedEvent(event)) observedServer.index.apply(event, evidence);
+    localEffective.index.apply(event, evidence);
+  }, () => {
+    observedServer.index.clear();
+    localEffective.index.clear();
+  });
 
   return {
-    apply(event, evidence) {
-      if (appliedEventIds.has(event.id)) return;
-      appliedEventIds.add(event.id);
-      while (appliedEventIds.size > APPLIED_PROJECTION_EVENT_DEDUP_LIMIT) {
-        const oldest = appliedEventIds.values().next().value as string | undefined;
-        if (oldest === undefined) break;
-        appliedEventIds.delete(oldest);
-      }
-      if (isLocalInjectedEvent(event)) {
-        localEffective.index.apply(event, evidence);
-      } else {
-        observedServer.index.apply(event, evidence);
-        localEffective.index.apply(event, evidence);
-      }
-    },
-
-    clear() {
-      observedServer.index.clear();
-      localEffective.index.clear();
-      appliedEventIds.clear();
-    },
+    ...input,
 
     snapshot(projection) {
       return projection === "observed-server"
@@ -362,6 +350,57 @@ export function createCommandStateProjections(): CommandStateProjections {
     inspect(projection, input) {
       const state = projection === "observed-server" ? observedServer.index.snapshot() : localEffective.index.snapshot();
       return inspectCommandState(state, input);
+    }
+  };
+}
+
+// Gate the pair once so both projections and replay agree on the first
+// delivery. Neither duplicate callbacks nor late retired-page records affect
+// live rows. All deliveries remain independently readable in Event History.
+function commandInput(apply: CommandStateIndex["apply"], reset: () => void) {
+  const eventIds = new BoundedSet<string>(APPLIED_PROJECTION_EVENT_DEDUP_LIMIT);
+  const logicalUpdates = new BoundedSet<string>(APPLIED_PROJECTION_EVENT_DEDUP_LIMIT);
+  const retiredPages = new BoundedSet<string>(MAX_RETIRED_PAGE_EPOCHS);
+  let page: string | undefined;
+
+  function resetRows() {
+    eventIds.clear();
+    logicalUpdates.clear();
+    reset();
+  }
+
+  function activatePage(epoch: string) {
+    if (epoch === page || retiredPages.has(epoch)) return;
+    if (page !== undefined) {
+      retiredPages.add(page);
+      resetRows();
+    }
+    page = epoch;
+  }
+
+  return {
+    activatePage,
+    apply(event: LightstreamerEventEnvelope, evidence?: CommandEvidenceIdentity) {
+      const epoch = event.topology?.pageEpoch;
+      if (epoch !== undefined) {
+        activatePage(epoch);
+        if (epoch !== page) return;
+      }
+      if (eventIds.has(event.id)) return;
+      eventIds.add(event.id);
+      if (event.kind === "item-update" && !isLocalInjectedEvent(event)) {
+        const logicalId = logicalUpdateIdentity(event);
+        if (logicalId !== null) {
+          if (logicalUpdates.has(logicalId)) return;
+          logicalUpdates.add(logicalId);
+        }
+      }
+      apply(event, evidence);
+    },
+    clear() {
+      page = undefined;
+      retiredPages.clear();
+      resetRows();
     }
   };
 }

@@ -2960,37 +2960,48 @@ function createClientMessagePayload(
   });
 }
 
+// A proxy over the listener itself must return the exact value of each frozen
+// own property. Inherit from it instead, so callbacks can be wrapped even if
+// the application freezes the listener after registration. Read accessors and
+// call methods with the original listener as their receiver.
+function createListenerFacade(
+  listener: LightstreamerListenerLike,
+  read: (property: string | symbol) => unknown
+): LightstreamerListenerLike {
+  return new Proxy(Object.create(listener) as LightstreamerListenerLike, {
+    get: (_target, property) => read(property)
+  });
+}
+
 function createClientMessageListenerProxy(
   client: object,
   listener: Record<string, unknown>,
   messagePayload: CapturePayload,
   state: InstrumentationState
 ): Record<string, unknown> {
-  return new Proxy(listener, {
-    get(target, property, receiver) {
-      const value = Reflect.get(target, property, receiver);
-      if (
-        typeof property !== "string" ||
-        !Object.prototype.hasOwnProperty.call(CLIENT_MESSAGE_CALLBACK_KINDS, property) ||
-        typeof value !== "function"
-      ) {
-        return value;
-      }
-      return function clientMessageListenerCallback(this: unknown, ...args: unknown[]) {
-        try {
-          captureClientMessageOutcome(
-            client,
-            property as keyof typeof CLIENT_MESSAGE_CALLBACK_KINDS,
-            args,
-            messagePayload,
-            state
-          );
-        } catch (_error) {
-          // Capture is observational and cannot suppress a page-owned callback.
-        }
-        return Reflect.apply(value as (...values: unknown[]) => unknown, listener, args);
-      };
+  return createListenerFacade(listener, (property) => {
+    const value = Reflect.get(listener, property);
+    if (
+      typeof property !== "string" ||
+      !Object.prototype.hasOwnProperty.call(CLIENT_MESSAGE_CALLBACK_KINDS, property) ||
+      typeof value !== "function"
+    ) {
+      return value;
     }
+    return function clientMessageListenerCallback(this: unknown, ...args: unknown[]) {
+      try {
+        captureClientMessageOutcome(
+          client,
+          property as keyof typeof CLIENT_MESSAGE_CALLBACK_KINDS,
+          args,
+          messagePayload,
+          state
+        );
+      } catch (_error) {
+        // Capture is observational and cannot suppress a page-owned callback.
+      }
+      return Reflect.apply(value as (...values: unknown[]) => unknown, listener, args);
+    };
   });
 }
 
@@ -3144,19 +3155,17 @@ function getOrCreateClientListenerProxy(
   const existing = byListener.get(listener);
   if (existing) return existing;
   const intercepted = new Set(["onStatusChange", "onPropertyChange", "onServerError", "onServerKeepalive"]);
-  const proxy = new Proxy(listener, {
-    get(target, property, receiver) {
-      const value = Reflect.get(target, property, receiver);
-      if (typeof property !== "string" || !intercepted.has(property) || typeof value !== "function") return value;
-      return function clientListenerCallbackProxy(this: unknown, ...args: unknown[]) {
-        try {
-          captureClientCallback(client, listener, property, args, state);
-        } catch (_error) {
-          // Capture is best-effort and cannot suppress a page-owned callback.
-        }
-        return Reflect.apply(value as (...values: unknown[]) => unknown, listener, args);
-      };
-    }
+  const proxy = createListenerFacade(listener, (property) => {
+    const value = Reflect.get(listener, property);
+    if (typeof property !== "string" || !intercepted.has(property) || typeof value !== "function") return value;
+    return function clientListenerCallbackProxy(this: unknown, ...args: unknown[]) {
+      try {
+        captureClientCallback(client, listener, property, args, state);
+      } catch (_error) {
+        // Capture is best-effort and cannot suppress a page-owned callback.
+      }
+      return Reflect.apply(value as (...values: unknown[]) => unknown, listener, args);
+    };
   });
   byListener.set(listener, proxy);
   state.clientListenerProxyOriginals.set(proxy, listener);
@@ -3406,59 +3415,57 @@ function getOrCreateSubscriptionListenerProxy(
   // official client must then reach the new callback exactly as it would
   // without instrumentation.
   const capturedCallbacks = new Map<string, WeakMap<Function, (...args: unknown[]) => unknown>>();
-  const proxy = new Proxy(listener, {
-    get(target, property, receiver) {
-      if (property === "onListenStart" || property === "onListenEnd") {
-        const existingCallback = lifecycleCallbacks.get(property);
-        if (existingCallback) {
-          return existingCallback;
-        }
-        const wrappedLifecycleCallback = (...args: unknown[]) => {
-          try {
-            acknowledgeSubscriptionListenerLifecycle(
-              subscription,
-              listener,
-              property === "onListenStart" ? "start" : "end",
-              state
-            );
-          } catch (_error) {
-            // Lifecycle evidence is best-effort and cannot replace the page callback.
-          }
-          const callback = target[property];
-          return typeof callback === "function" ? callback.apply(listener, args) : undefined;
-        };
-        lifecycleCallbacks.set(property, wrappedLifecycleCallback);
-        return wrappedLifecycleCallback;
-      }
-      const value = Reflect.get(target, property, receiver);
-      if (
-        typeof property !== "string" ||
-        !isCapturedSubscriptionCallback(property) ||
-        typeof value !== "function"
-      ) {
-        return value;
-      }
-      const callback = value as (...args: unknown[]) => unknown;
-      let wrappers = capturedCallbacks.get(property);
-      if (!wrappers) {
-        wrappers = new WeakMap<Function, (...args: unknown[]) => unknown>();
-        capturedCallbacks.set(property, wrappers);
-      }
-      const existingCallback = wrappers.get(callback);
+  const proxy = createListenerFacade(listener, (property) => {
+    if (property === "onListenStart" || property === "onListenEnd") {
+      const existingCallback = lifecycleCallbacks.get(property);
       if (existingCallback) {
         return existingCallback;
       }
-      const wrappedCallback = (...args: unknown[]) => {
+      const wrappedLifecycleCallback = (...args: unknown[]) => {
         try {
-          emitSubscriptionListenerCallback(subscription, listener, property, args, state);
+          acknowledgeSubscriptionListenerLifecycle(
+            subscription,
+            listener,
+            property === "onListenStart" ? "start" : "end",
+            state
+          );
         } catch (_error) {
-          // Capture extraction cannot suppress or replace the page callback.
+          // Lifecycle evidence is best-effort and cannot replace the page callback.
         }
-        return callback.apply(listener, args);
+        const callback = listener[property];
+        return typeof callback === "function" ? callback.apply(listener, args) : undefined;
       };
-      wrappers.set(callback, wrappedCallback);
-      return wrappedCallback;
+      lifecycleCallbacks.set(property, wrappedLifecycleCallback);
+      return wrappedLifecycleCallback;
     }
+    const value = Reflect.get(listener, property);
+    if (
+      typeof property !== "string" ||
+      !isCapturedSubscriptionCallback(property) ||
+      typeof value !== "function"
+    ) {
+      return value;
+    }
+    const callback = value as (...args: unknown[]) => unknown;
+    let wrappers = capturedCallbacks.get(property);
+    if (!wrappers) {
+      wrappers = new WeakMap<Function, (...args: unknown[]) => unknown>();
+      capturedCallbacks.set(property, wrappers);
+    }
+    const existingCallback = wrappers.get(callback);
+    if (existingCallback) {
+      return existingCallback;
+    }
+    const wrappedCallback = (...args: unknown[]) => {
+      try {
+        emitSubscriptionListenerCallback(subscription, listener, property, args, state);
+      } catch (_error) {
+        // Capture extraction cannot suppress or replace the page callback.
+      }
+      return callback.apply(listener, args);
+    };
+    wrappers.set(callback, wrappedCallback);
+    return wrappedCallback;
   });
 
   proxies.set(listener, proxy);

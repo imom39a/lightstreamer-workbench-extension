@@ -2571,7 +2571,9 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
   }
 
   private applyTopologySyncFrame(frame: TopologySyncFrame): void {
-    this.observeCurrentPageEpoch(frame.pageEpoch);
+    // Initial identity can refine diagnostics during staging. A replacement
+    // page takes ownership of projections only after Evidence acceptance.
+    if (this.currentPageEpoch === null) this.observeCurrentPageEpoch(frame.pageEpoch);
     const projectionRecovery = this.projectionRecovery;
     const topologyProjection = projectionRecovery?.topology ?? this.topologyProjection;
     const result = topologyProjection.applySyncFrame(frame);
@@ -3086,6 +3088,10 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
         else this.topologyCoverage = "LIMITED";
       }
       this.commandProjectionEvidenceBoundary = Object.freeze({ intervalId: entry.intervalId, pageId: entry.intervalId, ownerId: "memory-event-history", sequence: entry.sequence, eventId: entry.eventId });
+      if (topologyResult.checkpoint) {
+        this.observeCurrentPageEpoch(topologyResult.checkpoint.pageEpoch);
+        commandStateProjections.activatePage(topologyResult.checkpoint.pageEpoch);
+      }
       this.acceptTopologyBasisRecovery(entry, topologyResult.checkpoint);
       this.recordSubscriptionDiagnosticProposals(topologyDiagnostics.apply(
         entry,
@@ -3134,7 +3140,6 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
     // example an item before Session attribution) still honor the existing
     // renderer contract without issuing a second Evidence read.
     this.cacheEvidenceEvent(event);
-    this.observeCurrentPageEpoch(event.topology?.pageEpoch ?? null);
     if (this.captureStatus !== "bridge disconnected") {
       this.captureStatus = "capturing";
     }
@@ -3143,6 +3148,7 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
       if (projectionRecovery) projectionRecovery.topologyCoverage = "LIMITED";
       else this.topologyCoverage = "LIMITED";
     }
+    if (topologyResult.accepted) this.observeCurrentPageEpoch(event.topology?.pageEpoch ?? null);
     this.recordSubscriptionDiagnosticProposals(topologyDiagnostics.apply(
       entry,
       topologyProjection.snapshot(),
@@ -3150,8 +3156,10 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
       { historyStatus: this.history.status() }
     ));
     const commandEvidence = Object.freeze({ intervalId: entry.intervalId, pageId: entry.intervalId, ownerId: "memory-event-history", sequence: entry.sequence, eventId: entry.eventId });
-    commandStateProjections.apply(event, commandEvidence);
-    this.nativeItemBaselines.apply(event, commandEvidence, this.currentPageEpoch);
+    if (topologyResult.accepted) {
+      commandStateProjections.apply(event, commandEvidence);
+      this.nativeItemBaselines.apply(event, commandEvidence, this.currentPageEpoch);
+    }
     this.commandProjectionEvidenceBoundary = commandEvidence;
     this.recordCommittedServerDiagnosticFindings(entry, event);
     if (!this.visible && this.trackHiddenActivityConditionLifecycle) {

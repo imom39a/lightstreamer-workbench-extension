@@ -16,7 +16,7 @@ import {
   type TopologySyncCompleteFrame,
   type TopologySyncMetadata
 } from "../../bridge/messages";
-import { type LightstreamerEventEnvelope } from "../../core/event-envelope";
+import { MAX_RETIRED_PAGE_EPOCHS, type LightstreamerEventEnvelope } from "../../core/event-envelope";
 import {
   type CommittedEvidence,
   type TopologyCheckpointEvidenceCandidate
@@ -85,7 +85,6 @@ export type TopologyProjection = {
 };
 
 const MAX_RETAINED_SEMANTIC_EVENTS = 4_096;
-const MAX_RETIRED_PAGE_EPOCHS = 16;
 
 const DEFAULT_COVERAGE: TopologyCoverage = { status: "complete", getters: {} };
 
