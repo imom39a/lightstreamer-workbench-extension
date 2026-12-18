@@ -1,30 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { createServer } from "node:net";
-import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { WebSocket } from "ws";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createMcpServer } from "../src/agent/companion/mcp";
-import { startPortableBroker } from "../src/agent/companion/portable-broker";
-import { AGENT_PROTOCOL_VERSION } from "../src/agent/protocol";
-import { createInMemoryEventHistory, type EventHistory } from "../src/core/event-history-authoritative";
+import { createInMemoryEventHistory } from "../src/core/event-history-authoritative";
 import type { EvidenceFilter } from "../src/core/evidence-filter-contract";
 import { createFilter } from "../src/core/filter-algebra";
-import type { LightstreamerEventEnvelope } from "../src/core/event-envelope";
-import { createWorkbenchRuntime, type WorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
+import { createWorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
+import { appendEvents, connectMcpFixture, waitFor } from "./support/mcp-efficiency";
 
 /** Protocol and full-process MCP proof over an isolated ephemeral loopback companion. */
 describe("MCP query efficiency contract", () => {
   it("publishes bounded query, exact field selection, and summary schemas", async () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const listeners = new Set<(message: Record<string, unknown>) => void>();
-    let panelMessage: ((message: Record<string, unknown>) => void) | undefined;
     const channel = {
-      send(value: Record<string, unknown>) { queueMicrotask(() => panelMessage?.(value)); },
+      send(message: Record<string, unknown>) { expect(message).toEqual({ role: "agent" }); },
       onMessage(callback: (value: Record<string, unknown>) => void) { listeners.add(callback); },
       onClose() {},
       close() { listeners.clear(); }
@@ -69,6 +62,36 @@ describe("MCP query efficiency contract", () => {
       expect(status.readContract?.version).toBe(2);
       expect(resources.responseBytes("get_status")).toBeLessThanOrEqual(8192);
       expect(status.capabilities).toContain("summarize_evidence");
+
+      // Execute the example shipped to agents. A known, unique item needs only
+      // one scope lookup, one key summary and one projected row after setup.
+      const guide = readFileSync(join(process.cwd(), ".agents/skills/lightstreamer-workbench/references/investigation.md"), "utf8");
+      const example = guide.split("### Known item example")[1].split("```json")[1].split("```")[0];
+      const steps = JSON.parse(example) as [string, Record<string, unknown>][];
+      expect(steps.map(([name]) => name)).toEqual(["search_scope", "summarize_evidence", "query_evidence"]);
+      const replacements = new Map<string, unknown>([
+        ["<item>", "eff-target-item-1"], ["<field1>", "quantity"], ["<field2>", "status"]
+      ]);
+      const runStep = ([name, args]: typeof steps[number]) => call(name, {
+        panelSessionId, ...JSON.parse(JSON.stringify(args), (_, value) => replacements.get(value) ?? value)
+      });
+      const direct = await runStep(steps[0]);
+      expect(direct.total).toBe(1);
+      replacements.set("<scope>", direct.scopes[0].scopeId);
+      const keys = await runStep(steps[1]);
+      expect(keys.distinctTotal).toBe(13);
+      expect(keys.nextCursor).toBeNull();
+      replacements.set("<readPoint>", keys.readPoint);
+      expect(steps[2][1].at).toBe("<readPoint>");
+      const sample = await runStep(steps[2]);
+      expect(resources.callCount()).toBe(5);
+      expect(sample.evidence).toHaveLength(1);
+      expect(sample.totals.matching).toBe(833);
+      expect(sample.readPoint).toEqual(keys.readPoint);
+      expect(sample.evidence[0].fields).toEqual({
+        quantity: { state: "concrete", value: 12 }, status: { state: "concrete", value: "closed" }
+      });
+      const controlStart = resources.callCount();
 
       const subscriptions = await call("search_scope", { panelSessionId, text: "eff-target-subscription", kind: "subscription", limit: 25 });
       expect(resources.responseBytes("search_scope")).toBeLessThanOrEqual(8192);
@@ -145,7 +168,11 @@ describe("MCP query efficiency contract", () => {
       expect(exact.value.lookup.state).toBe("RETAINED");
       expect(Object.keys(exact.value.lookup.evidence.fields).sort()).toEqual(["quantity", "status"]);
       expect(JSON.stringify(exact.value)).not.toContain("REDACTED-SECRET-SENTINEL");
-      const goldenCalls = resources.callCount() - 2; // list_panel_sessions and get_status are setup discovery.
+      const goldenCalls = resources.callCount() - controlStart;
+      expect(direct.scopes[0].scopeId).toBe(target.scopeId);
+      expect(direct.scopes[0].ancestorIds).toContain(parent.scopeId);
+      expect(keys.values).toEqual(summary.values);
+      expect(sample.evidence[0]).toEqual(compactFirst.value.evidence[0]);
 
       const historical = await callMeasured("summarize_evidence", { panelSessionId, scopeId: target.scopeId, at: firstReadPoint, facet: "key", limit: 40 });
       expect(historical.value.readPoint.committedEvidenceBoundary.sequence).toBe(2_000);
@@ -193,36 +220,11 @@ describe("MCP query efficiency contract", () => {
   }, 300_000);
 });
 
-async function freePort() {
-  const server = createServer(); server.listen(0, "127.0.0.1"); await once(server, "listening");
-  const address = server.address(); if (!address || typeof address === "string") throw new Error("Could not allocate an ephemeral port.");
-  const port = address.port; await new Promise<void>(resolve => server.close(() => resolve())); return port;
-}
-
-async function connectRealMcp(runtime: WorkbenchRuntime, cli: string) {
-  const extensionId = "a".repeat(32), port = await freePort(), panelSessionId = `mcp-efficiency-${port}`;
+async function connectRealMcp(runtime: ReturnType<typeof createWorkbenchRuntime>, cli: string) {
+  const { panelSessionId, client, close } = await connectMcpFixture(runtime.agent!, cli);
   let callCount = 0;
   let worstResponseBytes = 0;
   const responseBytes = new Map<string, number>();
-  const broker = await startPortableBroker({ auth: "off", port }, extensionId);
-  const panel = new WebSocket(`ws://127.0.0.1:${port}/workbench`, { headers: { Origin: `chrome-extension://${extensionId}` } });
-  const queue: Record<string, unknown>[] = [], readers: ((value: Record<string, unknown>) => void)[] = [];
-  panel.on("message", data => { const message = JSON.parse(data.toString()); const reader = readers.shift(); if (reader) reader(message); else queue.push(message); });
-  const nextPanelMessage = () => queue.length ? Promise.resolve(queue.shift()!) : new Promise<Record<string, unknown>>(resolve => readers.push(resolve));
-  await once(panel, "open");
-  panel.send(JSON.stringify({ type: "connect", role: "panel", auth: "off" }));
-  expect(await nextPanelMessage()).toEqual({ type: "connected", auth: "off", identity: expect.objectContaining({ extensionId, protocolVersion: AGENT_PROTOCOL_VERSION, readContractVersion: 2 }) });
-  panel.send(JSON.stringify({ role: "panel", protocolVersion: AGENT_PROTOCOL_VERSION, panelSessionId, permission: "read" }));
-  expect(await nextPanelMessage()).toEqual({ type: "ready" });
-  const service = createAgentServiceForRuntime(runtime, panelSessionId);
-  panel.on("message", data => {
-    const message = JSON.parse(data.toString()) as Record<string, any>;
-    if (message.type || typeof message.id !== "string") return;
-    void service(message.name, message.args).then(result => panel.send(JSON.stringify({ id: message.id, result })), error => panel.send(JSON.stringify({ id: message.id, error: error instanceof Error ? error.message : String(error) })));
-  });
-  const client = new Client({ name: "mcp-efficiency-stdio-proof", version: "1" });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", "--extension-id", extensionId, "--port", String(port)], env: { LSEW_AGENT_CONNECTION: "" }, stderr: "inherit" });
-  await client.connect(transport);
   return {
     panelSessionId,
     call: async (name: string, args: Record<string, unknown> = {}) => {
@@ -246,55 +248,12 @@ async function connectRealMcp(runtime: WorkbenchRuntime, cli: string) {
     callCount: () => callCount,
     responseBytes: (name: string) => responseBytes.get(name) ?? 0,
     worstResponseBytes: () => worstResponseBytes,
-    close: async () => { await client.close(); panel.close(); broker.close(); }
+    close
   };
-}
-
-import { createAgentService } from "../src/extension/panel/agent-service";
-function createAgentServiceForRuntime(runtime: WorkbenchRuntime, panelSessionId: string) {
-  const service = createAgentService(runtime.agent!, panelSessionId, () => "read");
-  return (name: string, args: Record<string, unknown>) => service.call(name, args);
-}
-
-function envelope(sequence: number): LightstreamerEventEnvelope {
-  const ownItem = sequence % 2 === 0 ? `eff-target-item-${1 + Math.floor(sequence / 2) % 6}` : `eff-other-item-${1 + sequence % 2}`;
-  const target = ownItem.startsWith("eff-target");
-  const clientId = target || sequence % 3 !== 0 ? "eff-client-a" : "eff-client-b";
-  const subscriptionId = target ? "eff-target-subscription" : `eff-unrelated-subscription-${clientId}`;
-  const key = sequence % 97 === 0 ? "SHARED-KEY" : `KEY-${String(Math.floor(sequence / 12) % 12).padStart(2, "0")}`;
-  const quantity = sequence % 100;
-  const fields = { command: "UPDATE", key, quantity, status: sequence % 2 ? "open" : "closed", telemetry: "X".repeat(300), profile: "Y".repeat(300), note: sequence === 12 ? "REDACTED-SECRET-SENTINEL" : "Z".repeat(300), password: "[REDACTED:password]" };
-  return {
-    id: `eff-event-${sequence}`, timestamp: sequence, direction: "inbound", source: "server", captureSource: "listener", synthetic: false, kind: "item-update",
-    client: { id: clientId, sessionId: `eff-session-${clientId}`, status: "CONNECTED:WS-STREAMING" },
-    subscription: { id: subscriptionId, mode: "COMMAND", items: [ownItem], fields: Object.keys(fields), active: true, subscribed: true },
-    listener: { id: `eff-listener-${subscriptionId}`, callbacks: ["onItemUpdate"] }, item: { name: ownItem, position: 1 },
-    topology: { version: 1, kind: "item-observed", pageEpoch: "eff-proof-page", captureSequence: sequence, provenance: { instrumentationSource: "official-public-api" }, coverage: { status: "complete", getters: {} } },
-    update: { isSnapshot: false, command: "UPDATE", key, fields, changedFields: fields }
-  } as LightstreamerEventEnvelope;
-}
-
-async function appendEvents(history: EventHistory, offset: number, count: number) {
-  for (let start = 0; start < count; start += 100) {
-    const batchCount = Math.min(100, count - start);
-    const receipts = Array.from({ length: batchCount }, (_, index) => history.offer(envelope(offset + start + index + 1)));
-    const outcomes = await Promise.all(receipts.map((receipt: any) => receipt.settled));
-    const failures = outcomes.filter((outcome: any) => outcome.outcome !== "BECAME_EVIDENCE");
-    expect(failures.length, `all ${batchCount} synthetic records enter real Event History; rejected=${failures.length}, problem=${failures[0]?.problem?.code ?? "none"}`).toBe(0);
-  }
-  return history.status().committedEvidenceBoundary!.sequence;
 }
 
 async function expectToolError(call: (name: string, args?: Record<string, unknown>) => Promise<any>, name: string, args: Record<string, unknown>, message: string) {
   await expect(call(name, args)).rejects.toThrow(new RegExp(message, "i"));
-}
-
-async function waitFor(check: () => boolean, description: string, timeoutMs = 180_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!check()) {
-    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${description}.`);
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
 }
 
 function serializedResultBytes(result: unknown) {

@@ -1,6 +1,6 @@
 import { AGENT_READ_CONTRACT, AGENT_RESPONSE_CONTRACT, type AgentArguments } from "../../../agent/protocol";
 import { agentToolFailure, agentToolResultBytes } from "../../../agent/tool-result";
-import { createFilter, type DeterministicEvidenceRecord, type EvidenceReadPoint } from "../../../core/evidence-filter-contract";
+import { createFilter, type DeterministicEvidenceRecord, type EvidencePageMetadata, type EvidenceReadPoint } from "../../../core/evidence-filter-contract";
 import { reanchorFacetDiscoveryCursor } from "../../../core/evidence-filter-discovery";
 import { describeAgentStreams } from "../agent-stream-description";
 import { waitForAgentEvidence } from "../agent-evidence-wait";
@@ -9,6 +9,16 @@ import { projectAgentStatus } from "./compaction";
 import { DEFAULT_QUERY_WORK, SEARCH_CURSOR_LIFETIME_MS, assertNotCancelled, beginAgentWait, type AgentServiceContext, type AgentToolHandlers } from "./context";
 import { fitAgentPrefix, makeQuery, makeReadQuery, omissions, shortenedEvidenceCursor } from "./query";
 import { boundedRecords, cloneCredentialSafe, compactWaitEvidence, projectReadRecord, safeMatchExplanation, safeRecord } from "./redaction";
+
+const EMPTY_ARRAY_BYTES = agentToolResultBytes([]);
+const CURSOR_PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
+
+function queryMetadata(result: EvidencePageMetadata, query: AgentQueryInput) {
+  return { readPoint: result.readPoint, totals: result.totals, coverage: result.coverage, evaluation: result.evaluation, storage: result.storage,
+    ...(result.fieldEvaluation ? { fieldEvaluation: result.fieldEvaluation } : {}), ...(result.aggregate ? { aggregate: cloneCredentialSafe(result.aggregate) } : {}),
+    ...(query.sequenceWindow ? { sequenceWindow: { after: query.sequenceWindow.after, through: query.sequenceWindow.through ?? result.readPoint.committedEvidenceBoundary?.sequence ?? 0 } } : {}),
+    discoveries: cloneCredentialSafe(Object.fromEntries([...result.discoveries].map(([key, value]) => { const { resumeCursor: _resume, ...visible } = value as typeof value & { resumeCursor?: string }; return [key, visible]; }))), omissions: omissions(query.includePayload) };
+}
 
 const BUNDLE_TOOLS = { evidence: "query_evidence", summary: "summarize_evidence", aggregate: "aggregate_evidence", "command-key": "query_command_state", "command-keys": "query_command_keys", "command-rows": "query_command_rows" } as const;
 
@@ -126,14 +136,35 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
         fields = saved.fields;
         maxBytes = saved.maxBytes ?? maxBytes;
       }
-      const result = await guardedQuery({ ...query, includePayload: query.includePayload || Boolean(fields?.length) }, signal);
+      const needsPayload = query.includePayload || Boolean(fields?.length);
+      const projected = new Map<number, ReturnType<typeof projectReadRecord>>();
+      const project = (record: DeterministicEvidenceRecord) => {
+        const cached = projected.get(record.identity.sequence);
+        if (cached) return cached;
+        const row = projectReadRecord(record, query.includePayload, fields);
+        projected.set(record.identity.sequence, row);
+        return row;
+      };
+      // The callback is scoped to this RPC. Never save its rows or byte count in a cursor.
+      const payloadFits = (header: EvidencePageMetadata) => {
+        const metadata = queryMetadata(header, query);
+        const base = agentToolResultBytes({ ...metadata, evidence: [], nextCursor: null });
+        const continued = agentToolResultBytes({ ...metadata, evidence: [], nextCursor: CURSOR_PLACEHOLDER });
+        let rowBytes = 0;
+        return (record: DeterministicEvidenceRecord, hasMore: boolean) => {
+          // Measure both MCP copies, including escaping. Each separator contributes
+          // one comma to each copy. The final fit below also covers older adapters.
+          if (rowBytes) rowBytes += 2;
+          rowBytes += agentToolResultBytes([project(record)]) - EMPTY_ARRAY_BYTES;
+          return rowBytes + (hasMore ? continued : base) <= maxBytes;
+        };
+      };
+      const result = await guardedQuery({ ...query, includePayload: needsPayload,
+        ...(needsPayload && query.size > 1 ? { payloadFits } : {}) }, signal);
       if (args.within === "current-investigation" && result.evaluation !== "COMPLETE") throw new Error("UNSUPPORTED_FILTER: The current investigation cannot be evaluated completely. Start fresh with within:page or an exact scopeId before making a count or absence claim.");
-      const records = result.page.evidence.map(record => projectReadRecord(record, query.includePayload, fields));
-      const metadata = { readPoint: result.readPoint, totals: result.totals, coverage: result.coverage, evaluation: result.evaluation, storage: result.storage,
-        ...(result.fieldEvaluation ? { fieldEvaluation: result.fieldEvaluation } : {}), ...(result.aggregate ? { aggregate: cloneCredentialSafe(result.aggregate) } : {}),
-        ...(query.sequenceWindow ? { sequenceWindow: { after: query.sequenceWindow.after, through: query.sequenceWindow.through ?? result.readPoint.committedEvidenceBoundary?.sequence ?? 0 } } : {}),
-        discoveries: cloneCredentialSafe(Object.fromEntries([...result.discoveries].map(([key, value]) => { const { resumeCursor: _resume, ...visible } = value as typeof value & { resumeCursor?: string }; return [key, visible]; }))), omissions: omissions(query.includePayload) };
-      const response = (count: number) => ({ ...metadata, evidence: records.slice(0, count), nextCursor: count < records.length || result.page.nextCursor ? "00000000-0000-0000-0000-000000000000" : null });
+      const records = result.page.evidence.map(project);
+      const metadata = queryMetadata(result, query);
+      const response = (count: number) => ({ ...metadata, evidence: records.slice(0, count), nextCursor: count < records.length || result.page.nextCursor ? CURSOR_PLACEHOLDER : null });
       const count = fitAgentPrefix(records.length, maxBytes, response, "One Evidence record or query metadata exceeds maxBytes. Narrow the query or request fewer fields.");
       const canonical = shortenedEvidenceCursor(result, count);
       return { ...response(count), nextCursor: saveNextCursor(query, result.readPoint, canonical, fields, maxBytes) };

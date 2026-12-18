@@ -1,6 +1,6 @@
 import type { AgentCommandRowsInput, AgentCommandRowsResult } from "./agent-command-rows";
 import type { AgentCommandStateInput, AgentCommandStateResult } from "./agent-command-state";
-import type { EvidenceFindRequest, EvidenceIdentity, EvidenceReadPoint, EvidenceSnapshot, FacetDiscoveryRequest, EvidenceQueryWorkBudget, EvidenceSequenceWindow } from "../../core/evidence-filter-contract";
+import type { EvidencePageRequest, EvidenceFindRequest, EvidenceIdentity, EvidenceReadPoint, EvidenceSnapshot, FacetDiscoveryRequest, EvidenceQueryWorkBudget, EvidenceSequenceWindow } from "../../core/evidence-filter-contract";
 import type { DiagnosticObservationBoundary, DiagnosticObservationRead } from "../../core/diagnostic-observation";
 import type { ScopeSearchNode } from "../../core/scope-search";
 import type { Filter } from "../../core/filter-algebra";
@@ -43,6 +43,7 @@ export type AgentQueryInput = Readonly<{
   text?: string;
   size: number;
   adaptivePage?: boolean;
+  payloadFits?: EvidencePageRequest["payloadFits"];
   at: "LATEST_COMMITTED" | EvidenceReadPoint;
   cursor?: string;
   includePayload: boolean;

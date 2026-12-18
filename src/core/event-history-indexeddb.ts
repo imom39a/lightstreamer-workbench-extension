@@ -95,7 +95,7 @@ import {
 import { extractEvidenceFacets, canonicalEvidenceSearchText, canonicalEvidenceSearchTextWithExtraction, normalizeEvidenceSearchText, type EvidenceFacetExtraction } from "./evidence-facets";
 import { discoverFacet, discoverFacetFromAccounting, discoverFacetFromAggregates, type DiscoveryAccountingEntry, type DiscoveryAggregateEntry } from "./evidence-filter-discovery";
 import { canonicalizeFilter, evaluateFilter, filterValueMatches, type Filter, type FilterRecord } from "./filter-algebra";
-import { findEvidence, createEvidenceFindAccumulator, withEvidenceFindPage, isInAround, lookupEvidence, normalizeAround, type SelectionRecord } from "./evidence-filter-selection";
+import { hydrateMemoryPage, findEvidence, createEvidenceFindAccumulator, withEvidenceFindPage, isInAround, lookupEvidence, normalizeAround, type SelectionRecord } from "./evidence-filter-selection";
 import {
   appendFacetPostingBlocks, appendSearchIndexBlocks, expandFacetPostingBlock,
   facetPostingToken, facetIdentityParts, indexBlockStart, readFacetPostingBlock, readSearchIndexBlock,
@@ -2524,11 +2524,6 @@ async function queryMemoryFallback(
     }
     const selected = ordered.slice(start, start + request.page.size);
     const hasMore = start + selected.length < ordered.length;
-    const page = request.includePayload === true ? selected.map(recordWithPayload) : selected;
-    if (request.includePayload === true) {
-      telemetry.payloadHydrations += page.length;
-      telemetry.fullEvidencePayloadHydrations += page.length;
-    }
 
     for (const discoveryRequest of request.discover ?? []) {
       if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
@@ -2552,6 +2547,16 @@ async function queryMemoryFallback(
       }
     }
 
+    const analytics = fieldQuery.active ? fieldQuery.result() : {};
+    const fits = request.page.payloadFits?.({
+      readPoint, totals: { matching: matchingRecords.length, inScope: inScopeRecords.length },
+      discoveries, evaluation: "COMPLETE", coverage: "COMPLETE", storage: "MEMORY_FALLBACK", ...analytics
+    });
+    const page = request.includePayload === true ? hydrateMemoryPage(selected, record => {
+      telemetry.payloadHydrations++;
+      telemetry.fullEvidencePayloadHydrations++;
+      return recordWithPayload(record);
+    }, fits, hasMore) : selected;
     const lookup = request.lookup === undefined ? null : lookupEvidence(lookupRecords, readPoint, request.lookup, filter, around);
     let find: EvidenceFindResult | null = null;
     if (request.find !== undefined) {
@@ -2566,7 +2571,7 @@ async function queryMemoryFallback(
       telemetry.findCursorReads = records.length;
     }
     telemetry.elapsedMs = Math.max(0, Date.now() - startedAt);
-    const nextCursor = hasMore && page.length > 0
+    const nextCursor = (hasMore || page.length < selected.length) && page.length > 0
       ? encodeEvidenceQueryCursor(readPoint, request, page.at(-1)!.identity)
       : null;
     return {
@@ -2584,7 +2589,7 @@ async function queryMemoryFallback(
         lookup,
         find,
         telemetry
-      ), ...(fieldQuery.active ? fieldQuery.result() : {}) }
+      ), ...analytics }
     };
   } catch (error) {
     if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
@@ -2845,16 +2850,6 @@ async function queryIndexedDb(
       telemetry.elapsedMs = Date.now() - started;
       return { ok: true, value: querySnapshot(readPoint, [], 0, 0, discoveries, "UNSUPPORTED_FILTER", queryCoverage(options), queryStorage(options), null, lookup, findResult, telemetry) };
     }
-    const page = selectionRecords;
-    const payloadPage = request.includePayload === true
-      ? await hydrateQueryPage(evidenceStore, page, interval, telemetry)
-      : page;
-    await transactionDone(transaction, "querying Evidence");
-    const lookupRecords = lookupRecordsWithPayload;
-    const lookup = request.lookup === undefined ? null : lookupEvidence(lookupRecords, readPoint, request.lookup, filter, around);
-    telemetry.elapsedMs = Date.now() - started;
-    if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
-    if (findIndex && options.findRequestId === options.findCache.requestId) options.findCache.entry = findIndex;
     const matchingTotal = simpleRecentPage || emptyFilterAround
       ? expectedProjectionCount
       : streamedPage?.matching ?? 0;
@@ -2864,10 +2859,24 @@ async function queryIndexedDb(
     const hasMore = simpleRecentPage
       ? simplePageHasMore
       : streamedPage?.hasMore ?? false;
-    const nextCursor = hasMore
-      ? encodeEvidenceQueryCursor(readPoint, request, page.at(-1)!.identity)
+    const analytics = fieldQuery.active ? fieldQuery.result() : {};
+    const fits = request.page.payloadFits?.({
+      readPoint, totals: { matching: matchingTotal, inScope: inScopeTotal }, discoveries, evaluation: "COMPLETE",
+      coverage: queryCoverage(options), storage: queryStorage(options), ...analytics
+    });
+    const payloadPage = request.includePayload === true
+      ? await hydrateQueryPage(evidenceStore, selectionRecords, interval, telemetry, fits, hasMore)
+      : selectionRecords;
+    await transactionDone(transaction, "querying Evidence");
+    const lookupRecords = lookupRecordsWithPayload;
+    const lookup = request.lookup === undefined ? null : lookupEvidence(lookupRecords, readPoint, request.lookup, filter, around);
+    telemetry.elapsedMs = Date.now() - started;
+    if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
+    if (findIndex && options.findRequestId === options.findCache.requestId) options.findCache.entry = findIndex;
+    const nextCursor = hasMore || payloadPage.length < selectionRecords.length
+      ? encodeEvidenceQueryCursor(readPoint, request, payloadPage.at(-1)!.identity)
       : null;
-    return { ok: true, value: { ...querySnapshot(readPoint, payloadPage, matchingTotal, inScopeTotal, discoveries, "COMPLETE", queryCoverage(options), queryStorage(options), nextCursor, lookup, findResult, telemetry), ...(fieldQuery.active ? fieldQuery.result() : {}) } };
+    return { ok: true, value: { ...querySnapshot(readPoint, payloadPage, matchingTotal, inScopeTotal, discoveries, "COMPLETE", queryCoverage(options), queryStorage(options), nextCursor, lookup, findResult, telemetry), ...analytics } };
   } catch (error) {
     try { transaction.abort(); } catch { /* already completed */ }
     if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
@@ -3935,14 +3944,29 @@ async function readSelectedEvidence(store: IDBObjectStore, identity: EvidenceIde
   return record;
 }
 
-async function hydrateQueryPage(store: IDBObjectStore, page: readonly SelectionRecord[], interval: HistoryInterval, telemetry: QueryTelemetryMutable): Promise<SelectionRecord[]> {
-  return Promise.all(page.map(async (record) => {
+async function hydrateQueryPage(
+  store: IDBObjectStore, page: readonly SelectionRecord[], interval: HistoryInterval, telemetry: QueryTelemetryMutable,
+  fits?: (record: SelectionRecord, hasMore: boolean) => boolean, hasMore = false
+): Promise<SelectionRecord[]> {
+  const hydrate = async (record: SelectionRecord) => {
     telemetry.payloadHydrations += 1;
     telemetry.fullEvidencePayloadHydrations += 1;
     const persisted = await requestToPromise<EvidenceRecord | undefined>(store.get(record.identity.sequence), "reading Evidence page payload");
     if (!persisted || persisted.intervalId !== interval.id || persisted.eventId !== record.identity.eventId) throw new Error("The Evidence page payload is missing or corrupt.");
     return Object.freeze({ ...record, payload: copyCandidate(deserializeJournalEvidenceCandidate(persisted.replayPayload)) });
-  }));
+  };
+  if (!fits) return Promise.all(page.map(hydrate));
+  // Issue the next get in the same transaction only if this row fits.
+  const rows: SelectionRecord[] = [];
+  for (const record of page) {
+    const row = await hydrate(record);
+    if (!fits(row, hasMore || rows.length + 1 < page.length)) {
+      if (!rows.length) rows.push(row);
+      break;
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 function queryFailure(code: EvidenceFilterReadProblem["code"], message: string): Readonly<{ ok: false; problem: EvidenceFilterReadProblem }> {
   return { ok: false, problem: Object.freeze({ code, message }) };

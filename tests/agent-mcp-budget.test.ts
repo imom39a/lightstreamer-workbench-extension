@@ -60,12 +60,19 @@ describe("MCP read budget backstop", () => {
       expect(resources.resources).toHaveLength(1);
       const resource = await client.readResource({ uri: resources.resources[0]!.uri });
       expect(resource.contents[0]).toMatchObject({ mimeType: "text/markdown" });
-      expect((resource.contents[0] as any).text).toContain("Counts are retained Evidence records");
+      const contract = resource.contents[0];
+      if (!("text" in contract)) throw new Error("Expected a text read contract.");
+      expect(contract.text).toContain("Counts are retained Evidence records");
       expect(new TextEncoder().encode(JSON.stringify(resource)).byteLength).toBeLessThanOrEqual(16 * 1024);
       const prompts = await client.listPrompts();
       expect(prompts.prompts.map(prompt => prompt.name)).toEqual(["investigate-lightstreamer"]);
       const prompt = await client.getPrompt({ name: "investigate-lightstreamer", arguments: { question: "why did the COMMAND row disappear?" } });
       const promptText = (prompt.messages[0]!.content as { text: string }).text;
+      for (const guidance of [client.getInstructions(), contract.text, promptText]) {
+        expect(guidance).toContain("search_scope");
+        expect(guidance).toContain("limit:1");
+        expect(guidance).toContain("totals.matching");
+      }
       expect(promptText).toContain("why did the COMMAND row disappear?");
       expect(promptText).toContain("never repeat delivery with a new id");
       expect(promptText).toContain("do not claim that a host will wake or resume automatically");

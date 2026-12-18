@@ -17,6 +17,24 @@ import { filterValueMatches } from "./filter-algebra";
 
 export type SelectionRecord = DeterministicEvidenceRecord & Readonly<{ payload?: unknown }>;
 
+/** Keep an oversized first row so the caller can report its normal size error.
+ * Later rejected rows remain reachable from the last accepted identity. */
+export function hydrateMemoryPage(
+  records: readonly SelectionRecord[], hydrate: (record: SelectionRecord) => SelectionRecord,
+  fits: ((record: SelectionRecord, hasMore: boolean) => boolean) | undefined, hasMore: boolean
+): SelectionRecord[] {
+  const page: SelectionRecord[] = [];
+  for (const record of records) {
+    const row = hydrate(record);
+    if (fits && !fits(row, hasMore || page.length + 1 < records.length)) {
+      if (!page.length) page.push(row);
+      break;
+    }
+    page.push(row);
+  }
+  return page;
+}
+
 export function normalizeAround(around: AroundEvidence | null, retainedRange: EvidenceReadPoint["retainedRange"]): AroundEvidence | null {
   if (!around) return null;
   const timestamp = around.anchorTimestamp;

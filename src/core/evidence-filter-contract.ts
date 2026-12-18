@@ -43,10 +43,14 @@ export type UnsupportedCriterion = Readonly<{ id: string; label: string; reason:
 export type EvidenceIdentity = Readonly<{ intervalId: string; pageId: string; ownerId: string; sequence: number; eventId: string }>;
 export const MAX_EVIDENCE_PAGE_SIZE = 100;
 export type EvidenceReadPoint = Readonly<{ interval: Readonly<{ id: string; ordinal: number }>; committedEvidenceBoundary: EvidenceIdentity | null; retainedRange: Readonly<{ first: EvidenceIdentity; last: EvidenceIdentity }> | null }>;
+export type EvidencePageMetadata = Pick<EvidenceSnapshot,
+  "readPoint" | "totals" | "discoveries" | "evaluation" | "coverage" | "storage" | "fieldEvaluation" | "aggregate">;
 export type EvidencePageRequest = Readonly<{
   order: "NEWEST_FIRST" | "OLDEST_FIRST"; size: number; cursor?: string;
   /** Internal byte-budget paging may resize a page while retaining the same keyset anchor. */
   adaptiveSize?: boolean;
+  /** Local to a single read. Stop loading payloads at the first row outside the consumer's budget. */
+  payloadFits?: (metadata: EvidencePageMetadata) => (record: DeterministicEvidenceRecord, hasMore: boolean) => boolean;
 }>;
 export type FacetDiscoveryRequest = Readonly<{
   facet: EvidenceFilterFacet; search?: string; size: number; cursor?: string;

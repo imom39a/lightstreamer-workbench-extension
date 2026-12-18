@@ -16,7 +16,7 @@ import {
   type FacetDiscoveryResult,
   type EvidenceQueryTelemetry
 } from "./evidence-filter-contract";
-import { findEvidence, withEvidenceFindPage, isInAround, lookupEvidence, normalizeAround, type SelectionRecord } from "./evidence-filter-selection";
+import { hydrateMemoryPage, findEvidence, withEvidenceFindPage, isInAround, lookupEvidence, normalizeAround, type SelectionRecord } from "./evidence-filter-selection";
 import { withEvidenceResumeCursor, decodeEvidenceQueryCursor, encodeEvidenceQueryCursor } from "./evidence-filter-cursor";
 import { evaluateFilter, type Filter, type FilterRecord } from "./filter-algebra";
 import { discoverFacet, type DiscoveryInstrumentation } from "./evidence-filter-discovery";
@@ -1869,18 +1869,23 @@ function createMemoryHistory(options: MemoryEventHistoryOptions): MemoryEventHis
           });
         }
       }
-      if (request.includePayload === true) telemetry.payloadHydrations += page.length;
+      const analytics = fieldQuery.active ? fieldQuery.result() : {};
+      const coverage = coverageFor(capacityTier, fallback, Boolean(terminal));
+      const fits = request.page.payloadFits?.({
+        readPoint, totals: { matching, inScope }, discoveries, evaluation: "COMPLETE", coverage, storage: "MEMORY_FALLBACK", ...analytics
+      });
       const hydratedPage = request.includePayload === true
-        ? page.map((record) => {
+        ? hydrateMemoryPage(page, (record) => {
+            telemetry.payloadHydrations += 1;
             const materialized = materializeIndexedRecord(record);
             const entry = committedBySequence.get(materialized.identity.sequence) ?? entriesBySequence.get(materialized.identity.sequence);
             return entry === undefined
               ? materialized
               : Object.freeze({ ...materialized, payload: copyCandidate(entry.candidate) });
-          })
+          }, fits, hasMore)
         : page.map((record) => materializeIndexedRecord(record));
-      const nextCursor = hasMore
-        ? encodeEvidenceQueryCursor(readPoint, request, page.at(-1)!.identity)
+      const nextCursor = hasMore || hydratedPage.length < page.length
+        ? encodeEvidenceQueryCursor(readPoint, request, hydratedPage.at(-1)!.identity)
         : null;
       const lookup = request.lookup === undefined ? null : lookupEvidence(lookupRecords, readPoint, request.lookup, filter, around);
       let find: EvidenceSnapshot["find"] = null;
@@ -1938,7 +1943,7 @@ function createMemoryHistory(options: MemoryEventHistoryOptions): MemoryEventHis
       telemetry.elapsedMs = Math.max(0, Date.now() - queryStartedAt);
       return Promise.resolve({
         ok: true,
-        value: { ...makeEvidenceSnapshot(readPoint, hydratedPage, matching, inScope, discoveries, "COMPLETE", coverageFor(capacityTier, fallback, Boolean(terminal)), "MEMORY_FALLBACK", nextCursor, lookup, find, telemetry), ...(fieldQuery.active ? fieldQuery.result() : {}) }
+        value: { ...makeEvidenceSnapshot(readPoint, hydratedPage, matching, inScope, discoveries, "COMPLETE", coverage, "MEMORY_FALLBACK", nextCursor, lookup, find, telemetry), ...analytics }
       });
     } catch (error) {
       if (request.signal?.aborted || (error instanceof Error && error.message === "EVIDENCE_QUERY_CANCELLED")) {

@@ -197,7 +197,8 @@ export function createWorkbenchAgentAdapter(host: WorkbenchAgentAdapterHost): Ag
         at: input.at, scope: input.scope ?? (input.scopeId ? structuralEvidenceScope(target) : { kind: "PAGE" }),
         filter: input.filter ?? { ...createFilter(), text: input.text ?? "" },
         ...(input.find ? { find: input.find } : {}),
-        page: { order: input.order ?? "OLDEST_FIRST", size: input.size, ...(input.cursor ? { cursor: input.cursor } : {}), ...(input.adaptivePage ? { adaptiveSize: true } : {}) },
+        page: { order: input.order ?? "OLDEST_FIRST", size: input.size, ...(input.cursor ? { cursor: input.cursor } : {}), ...(input.adaptivePage ? { adaptiveSize: true } : {}),
+          ...(input.payloadFits ? { payloadFits: input.payloadFits } : {}) },
         discover: input.discover ?? [], includePayload: input.includePayload, signal: input.signal, workBudget: input.workBudget, sequenceWindow: input.sequenceWindow,
         fieldPredicates: input.fieldPredicates, aggregate: input.aggregate,
         ...(input.lookup ? { lookup: input.lookup } : {})

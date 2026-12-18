@@ -22,11 +22,11 @@ interchangeable across browsers or browser tools. Resolve ambiguous tabs before
 injecting. Inspect `get_status` capabilities instead of assuming tools are enabled.
 If disconnected, read [connection.md](references/connection.md).
 
-Use `search_scope` to find clients, Sessions, Subscriptions and items by label,
-identity, type, ancestor path or lifecycle, including collapsed branches. Narrow
-with `kind` and `parentScopeId` (direct parent) when known. Use
-`list_scope` to browse and `get_scope` to inspect an exact result. Queries
-preserve the human's investigation.
+Reuse the verified panel and Scope during a stable investigation. Recheck
+after navigation, reconnect, access changes or a stale target. For a known
+item, call `search_scope` directly with `kind:"item"`. Verify the exact label
+and ancestors. Resolve ambiguity with the direct `parentScopeId`. Browse
+`list_scope` or inspect `get_scope` only for missing context.
 Keep `panelSessionId` for subsequent calls and the current `pageEpoch` for
 preparation calls. `get_status.inspectedPage` supplies `chromeTabId` for Chrome,
 or `browser:"firefox"` and `browserTabId` for Firefox, plus a URL without
@@ -48,25 +48,25 @@ Start from the smallest relevant `scopeId`. Fresh Evidence queries require that
 Scope or explicit `within:"page"` / `within:"current-investigation"`; the latter
 uses the human's current Scope and Filter without changing them. Do not override
 that Filter with `where` or `filter`; use an explicit Scope for your own filters.
-For counts or
-distinct observed keys, use `summarize_evidence` first. Historical key values are
-not currently active COMMAND rows, and item counts are not key counts.
 
-Use `query_evidence` with `where` for matching examples; `search_evidence` adds
-case-insensitive text search. Request exact Item Update names in `fields` when
-values are needed. Both return compact metadata by default. Use `get_evidence`
-for an exact identity; prefer selected fields over a full payload. On
-`RESULT_BUDGET_EXCEEDED`, use its measured `maxBytes` suggestion when supplied,
-or select fewer fields. Preparing from the identity can supply the editable
-template without first reading its full envelope. These compact reads use an
-8 KiB serialized MCP budget by default, so
-`limit` is a maximum rather than a promised page size.
+Choose the smallest read that answers the question.
 
-Stop reading when the question is answered. Paginate only the records or distinct
-values the task needs, using only `panelSessionId` and the returned `cursor`.
-To change Scope, filters, fields or page size, start a fresh query without the
-cursor; preserve `at` when the same read point matters. Cursor expiry requires a
-fresh read. Queries preserve human Scope, Filter, Find and selection.
+- Use `summarize_evidence` for counts alone. Add `facet:"key"` for a
+  breakdown by historical key, which can include deleted rows.
+- For examples use `query_evidence` with `where`, exact
+  `fields` and `limit:1` for one example. Use its `totals.matching` for the
+  same filter. For a breakdown plus an example, reuse the summary's
+  `readPoint` as `at`. Keep the same Scope and filters.
+- Use `search_evidence` for case-insensitive text search.
+- Reuse returned fields and identities for answers or preparation. Call
+  `get_evidence` by exact identity only for missing detail.
+
+Stop when answered. The default 8 KiB covers both MCP representations.
+On `RESULT_BUDGET_EXCEEDED`, narrow fields or use a measured `maxBytes`
+suggestion when supplied. A page can be shorter than `limit`. Continue only
+as needed with `panelSessionId` and `cursor` alone. Start fresh on expiry or
+changed options, preserving `at` for comparisons. Reads preserve human
+Scope, Filter, Find and selection.
 
 When field shapes are unknown, `describe_stream` profiles a bounded sample;
 it is not a complete inventory. `get_scope.readContext` exposes mode, item and
@@ -74,7 +74,7 @@ paged declared fields even when Local Injection is unavailable. Use
 `fieldPredicates` for exact declared fields and `aggregate_evidence` for explicit
 record or Logical Update units; nested JSON paths are unsupported.
 See [investigation.md](references/investigation.md)
-for the summary → filtered examples → exact lookup flow and coverage limits.
+for a scoped example and coverage limits.
 Match excerpts inspect returned fields only. `NO_SHAREABLE_EXCERPT.reason`
 explains projection or scan limits; it does not establish PII redaction or
 confirm a person's identity. Select the relevant declared fields to inspect

@@ -141,6 +141,10 @@ shared source with separate generated manifests and the same extension version.
 
 ## Lightstreamer Fixture
 
+For a local, read-only [MCP performance and token audit](benchmarks/mcp-audit.md),
+install the optional tokenizer as described there and run `npm run benchmark:mcp`.
+The synthetic benchmark needs no browser, Docker, or live application.
+
 For the agent interface, run `npm run agent:build` and `npm run agent:test:browser`.
 The latter adds real MCP stdio and installer-free loopback connection to the complete
 official-client browser proof. `npm run agent:test:extension` proves the portable

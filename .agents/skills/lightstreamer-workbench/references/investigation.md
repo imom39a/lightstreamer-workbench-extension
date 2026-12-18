@@ -16,22 +16,28 @@ facets. For other canonical facets use advanced `filter.criteria` instead of
 `where`. Exact Item Update field names go in `fields` and `fieldPredicates`;
 nested JSON paths and undeclared properties are unsupported.
 
-For “which keys occurred in this Subscription?”, a bounded workflow is:
+### Known item example
 
-1. Resolve its exact `scopeId` with `search_scope`, narrowing `kind` to
-   `subscription` and `parentScopeId` to its known direct parent when needed.
-2. Call `summarize_evidence` with that Scope, `where:{kind:["ITEM-UPDATE"]}` and
-   `facet:"key"`. No facet means counts only. Inspect `coverage`, `evaluation`,
-   `distinctTotal` and `nextCursor`; complete key enumeration may need additional
-   **summary** pages, not event pages. Counts refer to retained Evidence records,
-   not unique Logical Updates or currently active rows. The same key can occur
-   under more than one item; resolve an item Scope for item-specific questions.
-3. Request examples with `query_evidence`, the same Scope/read point,
-   `where:{key:["<observed key>"]}`, `fields:["<declared field>"]` and a small
-   `limit`. Replace placeholders with discovered values.
-4. Use an example's exact `identity` in `get_evidence` only when more selected
-   fields or its full permitted envelope are needed. The same identity is a
-   valid source for candidate validation and preparation.
+For historical UPDATE counts by key and the first example on one known
+COMMAND item, use these calls after connection. Supply `panelSessionId` on
+each call. Replace placeholders with verified names and results. Check the
+item label and ancestry before using its Scope. If ambiguous, narrow by
+`parentScopeId` or ask which item is intended.
+
+```json
+[
+  ["search_scope", {"text":"<item>","kind":"item"}],
+  ["summarize_evidence", {"scopeId":"<scope>","where":{"kind":["ITEM-UPDATE"],"mode":["COMMAND"],"operation":["UPDATE"]},"facet":"key","limit":40}],
+  ["query_evidence", {"scopeId":"<scope>","where":{"kind":["ITEM-UPDATE"],"mode":["COMMAND"],"operation":["UPDATE"]},"at":"<readPoint>","fields":["<field1>","<field2>"],"limit":1}]
+]
+```
+
+Skip the summary if a sample and its `totals.matching` suffice. Omit `at`
+when starting fresh. Skip the sample for counts alone. Check `coverage`,
+`evaluation`, `discoveryState`, `distinctTotal` and `nextCursor`. Enumerate
+keys through summary pages. Counts refer to retained Evidence records.
+For all Item Updates, remove the operation filter. Reuse the example's
+identity for preparation or for `get_evidence` if further detail is needed.
 
 All default compact results have an 8192-byte serialized MCP result budget,
 including compatibility text and structured data. `maxBytes` explicitly chooses

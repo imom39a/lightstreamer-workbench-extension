@@ -52,7 +52,13 @@ deliberately. Application code or a guide supplies business field/key/model
 meaning; a focused user question resolves material ambiguity that discovery
 cannot answer. Workbench does not infer those meanings from a previous app.
 
-After `list_panel_sessions` and `get_status`, locate a Subscription:
+After `list_panel_sessions` and `get_status`, look up a known item directly
+with `search_scope` and `kind:"item"`. Verify the label and ancestor path.
+For a single example request only the required `fields` with `limit:1`.
+Read `totals.matching` for the matching record count. Reuse returned values
+and identities. Refresh the target after reconnects or page changes.
+
+For a Subscription-wide investigation, first locate the Subscription.
 
 ```json
 {"panelSessionId":"<panel>","text":"customerDetail","kind":"subscription"}

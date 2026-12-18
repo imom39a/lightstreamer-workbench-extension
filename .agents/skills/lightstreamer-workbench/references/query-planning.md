@@ -12,7 +12,8 @@ Observation Coverage, retention and Evidence Gaps. Use `search_scope` for a know
 item or Subscription label; otherwise browse a bounded `list_scope` page.
 Do not assume the source uses COMMAND or a particular key/model convention.
 
-Call `get_scope` with an exact returned `scopeId`. Its `readContext` gives source
+When source or schema is unclear, call `get_scope` with the exact `scopeId`.
+Its `readContext` gives source
 identities, adapter names, mode, an exact item when selected, and configured
 schema independently of Local Injection availability. A Subscription with
 multiple items has `item:null`; discover its items with `search_scope`, narrowing
@@ -108,10 +109,15 @@ text first, then inspect that field in bounded matching examples. Report sample
 coverage instead of claiming a nested-property count that the engine cannot
 compute. Do not scan the whole history to emulate an unsupported query.
 
+For one example request `limit:1` and only the required `fields`. Its
+`totals.matching` also answers the same record count. Reuse returned
+values before searching or looking up the same identity again.
+
 Reuse an earlier `readPoint` as `at` when comparing counts and examples at the
 same retained boundary. Continue cursors with only `panelSessionId` and `cursor`;
 start a fresh query to change predicates, fields, Scope or limits. Use
-`read_bundle` if several supported facts must align at one boundary.
+`read_bundle` when alignment requires it. Bundled reads run sequentially
+and share the response budget.
 
 ## Resolve business meaning only when it is missing
 
