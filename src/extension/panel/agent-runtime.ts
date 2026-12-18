@@ -43,6 +43,7 @@ export type AgentQueryInput = Readonly<{
   text?: string;
   size: number;
   adaptivePage?: boolean;
+  boundaryOnly?: true;
   payloadFits?: EvidencePageRequest["payloadFits"];
   at: "LATEST_COMMITTED" | EvidenceReadPoint;
   cursor?: string;

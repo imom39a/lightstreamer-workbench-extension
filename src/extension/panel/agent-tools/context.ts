@@ -36,6 +36,7 @@ export type ScopeIndexCache = { pageEpoch: string | null; structureRevision: num
 export type AgentServiceState = {
   readonly cursors: BoundedMap<string, EvidenceQueryCursor>;
   readonly evidenceSearches: BoundedMap<string, EvidenceSearch>;
+  readonly discoveryCursors: BoundedMap<string, { cursor: string; pageEpoch: string | null; windowKey: string }>;
   readonly summaries: BoundedMap<string, SummaryCursor>;
   // Multiple page cursors share one bounded Topology snapshot rather than copying it.
   readonly scopeSearches: BoundedMap<string, ScopeSearch>;

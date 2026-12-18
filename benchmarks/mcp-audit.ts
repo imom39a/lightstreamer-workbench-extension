@@ -31,7 +31,8 @@ async function measure(connection: Fixture, count: number, repetitions: number, 
   const { client, panelSessionId } = connection;
   const catalog = await client.listTools();
   const serialized = JSON.stringify(catalog);
-  expect(Buffer.byteLength(serialized)).toBeLessThanOrEqual(160 * 1024);
+  expect(catalog.tools).toHaveLength(37);
+  expect(Buffer.byteLength(serialized)).toBeLessThanOrEqual(134 * 1024);
   const encoder = tokenizer();
   const catalogIndex = encoder.add(serialized);
   const investigation = new Set(["list_panel_sessions", "get_status", "search_scope", "query_evidence", "summarize_evidence"]);
@@ -118,12 +119,13 @@ async function measure(connection: Fixture, count: number, repetitions: number, 
       const workError = "QUERY_WORK_BUDGET_EXCEEDED";
       const summary = await read("summary", "summarize_evidence", facet, workError, true);
       if (!summary.error) checkCounts(summary.values);
-      const single = await read("discover", "query_evidence", { ...discovery, maxBytes: 12288 }, workError, true);
+      const single = await read("discover", "query_evidence", discovery, workError, true);
       if (!single.error) {
         checkCounts(single.discoveries.key.values);
         expect(single.evidence[0].identity.sequence).toBe(12);
       }
       const bundle = await read("bundle", "read_bundle", bundleArgs, workError, true);
+      expect(storage.bundle?.[0]).toMatchObject({ projectionReads: 0, discoveryProjectionReads: 0, payloadHydrations: 0 });
       if (bundle.status === "LIMITED") {
         const errors = bundle.results.filter((r: { status: string }) => r.status !== "OK");
         expect(errors.length).toBeGreaterThan(0);
@@ -162,7 +164,7 @@ async function measure(connection: Fixture, count: number, repetitions: number, 
     const exact = await read("exact", "get_evidence", { evidence: first.identity, fields });
     expect(exact.lookup.evidence.fields).toEqual(first.fields);
     const one = await read("one", "query_evidence", { ...example, at });
-    const combined = await read("discover", "query_evidence", { ...discovery, maxBytes: 12288 });
+    const combined = await read("discover", "query_evidence", discovery);
     const bundle = await read("bundle", "read_bundle", bundleArgs);
     expect(bundle.status).toBe("COMPLETE");
     expect(bundle.results[0].result.values).toEqual(summary.values);
@@ -203,8 +205,6 @@ async function measure(connection: Fixture, count: number, repetitions: number, 
     expect(next.readPoint).toEqual(at);
     if (i >= 0) rounds.push(round);
     if (i === repetitions - 1) {
-      const standard = await read("defaultDiscovery", "query_evidence", discovery, "RESULT_BUDGET_EXCEEDED", true);
-      if (!standard.error) expect(standard.evidence).toEqual([first]);
       // All records here are COMMAND updates. Omitting the predicates can
       // exercise a different storage plan while preserving this fixture's answer.
       const unfiltered = await read("scopeOnly", "summarize_evidence", { scopeId, facet: "key", limit: 40 }, "QUERY_WORK_BUDGET_EXCEEDED", true);
@@ -212,6 +212,9 @@ async function measure(connection: Fixture, count: number, repetitions: number, 
     }
   }
   const { version, counts } = encoder.finish();
+  expect(counts[catalogIndex]).toBeLessThanOrEqual(35100);
+  expect(storage.bundle).toHaveLength(3);
+  expect(storage.bundle[0]).toMatchObject({ projectionReads: 0, discoveryProjectionReads: 0, payloadHydrations: 0 });
   const stats = (labels: string[]) => summarize(rounds, labels, counts);
   const profiles = Object.fromEntries(Object.entries(paths).map(([key, labels]) => [key, stats(labels)]));
   expect(storage.examples).toHaveLength(1);

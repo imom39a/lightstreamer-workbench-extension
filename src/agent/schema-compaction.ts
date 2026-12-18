@@ -126,7 +126,8 @@ function internRepeatedSchemas(schema: unknown, counts: Map<string, number>): { 
     if (!root && isSchema && key.length >= 40 && (counts.get(key) ?? 0) > 1) {
       let name = names.get(key);
       if (!name) {
-        name = `s${names.size}`;
+        // Single letters keep both the definition and its JSON Pointer short.
+        name = names.size < 26 ? String.fromCharCode(97 + names.size) : `s${names.size}`;
         names.set(key, name);
         definitions[name] = rewrite(value, true);
       }
@@ -183,6 +184,13 @@ function optimizeSchema(value: unknown, depth = 0): unknown {
   let record = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, optimizeSchema(child, depth + 1)])) as SchemaRecord;
   record = compactNullableTypedUnion(record);
   compactFiniteClosedObjectGuards(record);
+  // Direct union branches constrain the same instance. Keep the parent type
+  // (required by MCP) and any branch that imposes a different type.
+  if (record.type === "object") {
+    for (const branches of [record.anyOf, record.oneOf]) {
+      for (const branch of branches ?? []) if (branch.type === "object") delete branch.type;
+    }
+  }
   if (!record.required?.length) delete record.required;
   if (record.properties && !Object.keys(record.properties).length && depth > 0) delete record.properties;
   return record;

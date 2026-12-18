@@ -40,9 +40,11 @@ describe("MCP read budget backstop", () => {
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const catalog = await client.listTools();
-      // User-approved 160 KiB amendment budgets the complete SDK discovery result.
+      expect(await client.listTools()).toEqual(catalog);
+      expect(catalog.tools).toEqual(AGENT_TOOLS.map(({ mutation: _mutation, ...tool }) => tool));
+      // Keep headroom below the approved 160 KiB discovery budget.
       expect(catalog.tools).toHaveLength(37);
-      expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThanOrEqual(160 * 1024);
+      expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThanOrEqual(134 * 1024);
     } finally { await client.close(); await server.close(); }
   });
 

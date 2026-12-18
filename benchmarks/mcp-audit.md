@@ -5,6 +5,80 @@ The investigation asks which historical COMMAND keys had UPDATE records for
 one known item, how many records each key had, and what quantity and status
 the first update carried. It says nothing about which keys are currently active.
 
+## P1 changes and verification
+
+The benchmark now runs the combined query at the default 8,192 bytes.
+At 10,000 records it returned all 13 keys, their counts for 833 matching
+updates, and the same first example as the separate reads. The whole result
+fell from 8,234 to 8,164 bytes in memory and from 8,224 to 8,154 bytes in
+simulated IndexedDB. The omission notice is shorter. The response still
+includes both SDK representations, field states, identities and coverage.
+
+For a larger single facet, the handler can fit a prefix alongside the example
+and reanchor the existing discovery cursor. The panel keeps encoded cursors
+in a bounded session cache and returns short handles. The facet continuation
+is independent of the top-level Evidence cursor. Multi-facet requests and
+pinned values retain explicit budget errors when they cannot fit. Use
+`summarize_evidence` for large breakdowns or a criterion on the counted facet.
+
+### Bundle work and latency
+
+The preliminary read validates a historical or latest committed boundary
+against current retention and reads only the control store on IndexedDB.
+It counts toward the bundle deadline. Each operation still checks its own
+coverage and alignment. The benchmark enforces zero preliminary projections,
+discovery projections and payload hydrations.
+
+| Storage | Records | Preliminary projections before → after | P0 bundle p50 / p95 ms | P1 bundle p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Memory | 1,000 | 1,000 → 0 | 23.09 / 24.06 | 24.28 / 27.41 |
+| Simulated IndexedDB | 1,000 | 1,000 → 0 | 329.08 / 342.18 | 158.38 / 339.33 |
+| Memory | 10,000 | 10,000 → 0 | 194.62 / 197.29 | 186.90 / 194.78 |
+
+At 10,000 records the single simulated IndexedDB bundle probe went from a
+15-second work-limit error to a complete result in 1,240 ms. The separate
+scope-only summary still reached its work limit. At 10,000 in memory the
+combined workflow took 123.63 ms at p50 and 129.51 ms at p95, with 141
+argument tokens and 2,009 result text tokens. The scoped workflow used
+380 and 1,947 respectively. The larger timing spread also affected unchanged
+calls on this run. Use the work counters and byte limits for regression gates.
+
+### Browser checks
+
+On the same synthetic 10,000-record workload, all 30 native IndexedDB
+reads completed across Chrome for Testing 151 and Firefox 161.0.1.
+Each browser ran three passes. Both returned the 13-key combined page in
+8,154 bytes and loaded five payloads for four projected examples. The
+preliminary boundary query took 0–1 ms rounded to whole milliseconds,
+with no projection reads in any pass.
+
+| Native operation | Chrome median ms | Firefox median ms |
+| --- | ---: | ---: |
+| Filtered key summary | 1,733 | 6,847 |
+| Key discovery plus one example | 2,197 | 3,057 |
+| Bundle of summary and example | 2,427 | 4,141 |
+| Scope-only key summary | 1,052 | 1,706 |
+| Request up to 100 projected examples | 915 | 1,449 |
+
+These are diagnostic samples on a shared machine. The Firefox filtered
+summary ranged from 2,092 to 9,907 ms. Three passes cannot establish a
+latency guarantee. The installed-extension checks separately compare the
+combined response and bundled reads against independent reads at the same
+boundary. Both passed. The initial panel scripts measured 495,812 bytes for
+Chrome and 495,189 for Firefox after grouping the schema compactor with
+the existing contract module. The 500,000-byte limit remains unchanged.
+
+### Discovery budget
+
+The complete 37-tool SDK response fell from 138,984 to 137,165 bytes and
+from 35,739 to 35,005 tokens per listing (2.1% fewer tokens). The scoped
+five-tool subset measured offline fell from 4,953 to 4,851 tokens. Short
+local references and removal of redundant branch types preserve standalone
+input and output validation. The companion reuses the static tool list.
+Hosts determine how often to request it and what to include in model context.
+The benchmark checks 35,100 tokens and 134 KiB for the current catalog
+within the published 160 KiB limit.
+
 ## P0 changes and verification
 
 The updated `query_evidence` handler prices each selected row after applying
@@ -183,7 +257,7 @@ Both hydrated three records and read 10,000 projections. The respective
 medians were 63.26 and 63.71 ms. Requesting just quantity and status
 saved 72% of text tokens with little change in storage work.
 
-## Native IndexedDB cross-check
+## Original native IndexedDB cross-check
 
 The two 15-second simulator timeouts did **not** reproduce in either
 browser. A separate diagnostic loaded the same 10,000-record fixture into
@@ -214,7 +288,7 @@ and took 270–295 ms in Chrome and 298–353 ms in Firefox. Those are
 repeatable sources of unnecessary work to investigate before changing
 timeouts. The preliminary query accounts for only part of the bundle cost.
 
-## Tool discovery
+## Original tool discovery
 
 The 37-tool SDK catalog occupied 138,984 bytes and 35,739 tokens once per
 explicit listing. Standalone output schemas summed to 18,644 tokens. The
@@ -267,7 +341,7 @@ history before making latency claims for either browser.
 | Candidate | Evidence of improvement | Required invariants |
 | --- | --- | --- |
 | Fit projected pages during hydration (verified) | Five loads for four rows, including one lookahead | Preserve the same ordered page, exact totals, field states and gap-free continuation at the original boundary |
-| Freeze a bundle without scanning the retained interval | Boundary acquisition work stays bounded as history grows from 1,000 to 10,000 | Respect historical read points, retention, revocation, navigation and per-operation alignment errors |
+| Freeze a bundle without scanning the retained interval (verified) | Boundary acquisition work stays bounded as history grows from 1,000 to 10,000 | Respect historical read points, retention, revocation, navigation and per-operation alignment errors |
 | Reduce repeated summary work | Improve native 10,000-record summaries on both browsers within the current work budget | Match independent counts on mixed operations and preserve unavailable or incomplete coverage |
 
 At baseline, the 290 agent tests passed along with all three opt-in capacity cases.

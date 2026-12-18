@@ -174,6 +174,15 @@ describe("MCP query efficiency contract", () => {
       expect(keys.values).toEqual(summary.values);
       expect(sample.evidence[0]).toEqual(compactFirst.value.evidence[0]);
 
+      const combined = await callMeasured("query_evidence", {
+        panelSessionId, scopeId: target.scopeId, at: summary.readPoint, where: updateFilter,
+        fields: ["quantity", "status"], limit: 1, discover: [{ facet: "key", limit: 40 }]
+      });
+      expect(combined.bytes).toBeLessThanOrEqual(8192);
+      expect(combined.value.evidence).toEqual(sample.evidence);
+      expect(combined.value.readPoint).toEqual(summary.readPoint);
+      expect(combined.value.discoveries.key).toMatchObject({ distinctTotal: 13, nextCursor: null, values: summary.values });
+
       const historical = await callMeasured("summarize_evidence", { panelSessionId, scopeId: target.scopeId, at: firstReadPoint, facet: "key", limit: 40 });
       expect(historical.value.readPoint.committedEvidenceBoundary.sequence).toBe(2_000);
       expect(historical.value.distinctTotal).toBe(13);

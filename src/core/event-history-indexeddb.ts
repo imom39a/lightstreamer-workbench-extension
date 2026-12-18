@@ -2189,7 +2189,7 @@ function createHistory(database: AuthoritativeEventDatabase, loaded: LoadedJourn
     try { validateEvidenceQueryWorkBudget(request.workBudget); validateEvidenceFieldQuery(request.fieldPredicates, request.aggregate); } catch (error) { return Promise.resolve(queryFailure(error instanceof EvidenceQueryWorkLimit ? "QUERY_WORK_BUDGET_EXCEEDED" : "QUERY_FAILED", (error as Error).message)); }
     if (phase === "CLOSED") return Promise.resolve(queryFailure("HISTORY_TERMINAL", "Event History is closed."));
     const resultPromise = persistenceMode === "MEMORY"
-      ? queryMemoryFallback(latchForCurrentInterval(), volatileEvidence.map((entry) => entry.evidence), request, volatileQueryIndex)
+      ? queryMemoryFallback(latchForCurrentInterval(), request.page.boundaryOnly ? [] : volatileEvidence.map((entry) => entry.evidence), request, volatileQueryIndex)
       : queryIndexedDb(database, loaded.panelSessionId, request, {
           tier: options.capacityTier ?? "NORMAL",
           fallback: null,
@@ -2201,7 +2201,7 @@ function createHistory(database: AuthoritativeEventDatabase, loaded: LoadedJourn
     return resultPromise.then((result) => {
       if (result.ok) {
         result = { ok: true, value: withEvidenceResumeCursor(result.value, request) };
-        lastCoherentQuery = result.value;
+        if (!request.page.boundaryOnly) lastCoherentQuery = result.value;
       } else if (result.problem.code !== "QUERY_CANCELLED") {
         publish({ type: "status", status: status({ code: "QUERY_FAILED", message: result.problem.message }) });
       }
@@ -2405,6 +2405,11 @@ async function queryMemoryFallback(
     }
   }
 
+  if (request.page.boundaryOnly) {
+    telemetry.fullRetainedScan = false;
+    telemetry.residualScan = false;
+    return { ok: true, value: querySnapshot(readPoint, [], 0, 0, new Map(), "COMPLETE", "COMPLETE", "MEMORY_FALLBACK", null, null, null, telemetry) };
+  }
   try {
     const read = await readMemoryJournal(latch, {}, memoryEvidence);
     if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
@@ -2627,7 +2632,7 @@ async function queryIndexedDb(
     discoveryAggregateObservationReads: 0,
     discoveryCompactIdentityCount: 0, discoveryMaterializedCandidates: 0, discoveryMaterializationBound: 0
   }, request.workBudget, started);
-  const transaction = database.db.transaction([
+  const transaction = database.db.transaction(request.page.boundaryOnly ? [AUTHORITATIVE_EVENT_STORE_NAMES.historyControl] : [
     AUTHORITATIVE_EVENT_STORE_NAMES.historyControl,
     AUTHORITATIVE_EVENT_STORE_NAMES.evidence,
     AUTHORITATIVE_EVENT_STORE_NAMES.facetPostings,
@@ -2639,7 +2644,6 @@ async function queryIndexedDb(
     try { transaction.abort(); } catch { /* the readonly transaction may already be complete */ }
   }, { once: true });
   try {
-    const evidenceStore = transaction.objectStore(AUTHORITATIVE_EVENT_STORE_NAMES.evidence);
     const control = await requestToPromise<ControlRecord | undefined>(
       transaction.objectStore(AUTHORITATIVE_EVENT_STORE_NAMES.historyControl).get(AUTHORITATIVE_EVENT_CONTROL_KEY),
       "reading Evidence query control"
@@ -2656,6 +2660,13 @@ async function queryIndexedDb(
         return queryFailure("READ_POINT_UNAVAILABLE", "The requested Evidence read point is unavailable.");
       }
     }
+    if (request.page.boundaryOnly) {
+      await transactionDone(transaction, "freezing Evidence boundary");
+      if (request.signal?.aborted) return queryFailure("QUERY_CANCELLED", "The Evidence query was cancelled before its snapshot was published.");
+      telemetry.elapsedMs = Math.max(0, Date.now() - started);
+      return { ok: true, value: querySnapshot(readPoint, [], 0, 0, new Map(), "COMPLETE", queryCoverage(options), queryStorage(options), null, null, null, telemetry) };
+    }
+    const evidenceStore = transaction.objectStore(AUTHORITATIVE_EVENT_STORE_NAMES.evidence);
     const retained = readPoint.retainedRange;
     const boundary = readPoint.committedEvidenceBoundary?.intervalId === interval.id ? readPoint.committedEvidenceBoundary.sequence : 0;
     const { first: firstSequence, last: lastSequence } = resolveEvidenceSequenceWindow(readPoint, request.sequenceWindow);

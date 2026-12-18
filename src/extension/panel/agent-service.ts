@@ -19,6 +19,7 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
     cursors: new BoundedMap(128),
     evidenceSearches: new BoundedMap(128),
     summaries: new BoundedMap(128),
+    discoveryCursors: new BoundedMap(128),
     scopeSearches: new BoundedMap(8),
     scopeCursors: new BoundedMap(128),
     commandRowCursors: new BoundedMap(128),
@@ -162,6 +163,10 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
         // A result prepared immediately before cancellation must not leave a
         // continuation that was never published to its caller.
         const cursor = result && typeof result === "object" ? (result as { nextCursor?: unknown }).nextCursor : undefined;
+        if (name === "query_evidence") {
+          const discoveries = (result as { discoveries?: Record<string, { nextCursor?: string }> } | undefined)?.discoveries;
+          for (const facet of Object.values(discoveries ?? {})) if (facet.nextCursor) state.discoveryCursors.delete(facet.nextCursor);
+        }
         if (typeof cursor === "string") {
           cursors.delete(cursor); evidenceSearches.delete(cursor); summaries.delete(cursor);
           const scopeCursor = scopeCursors.get(cursor);
@@ -191,6 +196,6 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
         : "RESULT_BUDGET_EXCEEDED: Response exceeds the agent budget. Request a smaller page or inspect the exact object in Workbench.");
     },
     refreshOperations,
-    revoke() { state.grantGeneration++; runtime.revokeServerInjectionApproval?.(); cursors.clear(); evidenceSearches.clear(); summaries.clear(); scopeCursors.clear(); scopeSearches.clear(); commandRowCursors.clear(); state.scopeIndexCache = null; for (const read of inFlight) read.abort(); for (const wait of waits) wait.abort(); if (state.prepared?.kind === "scenario") runtime.control("pause"); }
+    revoke() { state.grantGeneration++; runtime.revokeServerInjectionApproval?.(); cursors.clear(); evidenceSearches.clear(); summaries.clear(); state.discoveryCursors.clear(); scopeCursors.clear(); scopeSearches.clear(); commandRowCursors.clear(); state.scopeIndexCache = null; for (const read of inFlight) read.abort(); for (const wait of waits) wait.abort(); if (state.prepared?.kind === "scenario") runtime.control("pause"); }
   };
 }

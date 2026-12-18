@@ -49,6 +49,8 @@ export type EvidencePageRequest = Readonly<{
   order: "NEWEST_FIRST" | "OLDEST_FIRST"; size: number; cursor?: string;
   /** Internal byte-budget paging may resize a page while retaining the same keyset anchor. */
   adaptiveSize?: boolean;
+  /** Internal empty-scope read. Validate and freeze the boundary without evaluating records. */
+  boundaryOnly?: true;
   /** Local to a single read. Stop loading payloads at the first row outside the consumer's budget. */
   payloadFits?: (metadata: EvidencePageMetadata) => (record: DeterministicEvidenceRecord, hasMore: boolean) => boolean;
 }>;

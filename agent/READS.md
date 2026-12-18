@@ -165,7 +165,7 @@ check its live `get_status.readContract` and `capabilities`.
   For an exact `get_evidence` read, the error reports the measured required
   bytes and a bounded `maxBytes` retry when possible. Above 65536 bytes, select
   fewer fields or inspect Workbench. A fixed 16 KiB retry is not guaranteed to fit.
-- Continue with **only** `panelSessionId` and `cursor`. Scope, filters, field
+- For a top-level `nextCursor`, continue with **only** `panelSessionId` and `cursor`. Scope, filters, field
   selection, budget, order and read point remain bound. New Capture does not
   move that read point. To change options, start fresh without the cursor,
   optionally preserving `at`. `QUERY_OPTIONS_CHANGED` is not a signal to retry
@@ -180,6 +180,17 @@ counts, `distinctTotal` and an opaque `nextCursor`. Pagination enumerates
 distinct values, not all source events. Every filter remains applied, including
 one on the facet being counted. This differs from the legacy UI Filter-picker
 semantics of `query_evidence.discover`, which ignores that facet's own criterion.
+
+For a small breakdown and one example, use `query_evidence` with selected
+`fields`, `limit:1` and a single `discover` entry when that facet has no
+active criterion. Check `discoveries[facet].state` and its own `nextCursor`.
+The facet page can shrink to fit the example. To continue the **facet**, repeat
+the original query with `at` set to the returned `readPoint` and put the
+facet cursor in the corresponding `discover` entry. Keep its limit, search,
+scope, filters and sequence window unchanged. The example can repeat.
+The top-level cursor advances **records** independently. Prefer a summary
+for large breakdowns, pinned values or multiple facets. If these cannot fit
+together the call can still return `RESULT_BUDGET_EXCEEDED`.
 
 Counts describe **retained Evidence records**, not unique logical updates or
 currently active COMMAND rows. A deleted key remains a historical observed key.
@@ -419,6 +430,12 @@ service/runtime with synthetic retained Evidence. It checks unrelated-Scope
 exclusion, selected fields, response bytes, and stable continuations after new
 Capture. A separate IndexedDB regression first populates the real history query
 cache, then checks that status stays small through the built stdio companion.
+Hosts can reuse a successful `tools/list` response for the current connection.
+Refresh on reconnect or a tool-list change notification. Keep live session
+selection, permissions, status and read points separate. If the host controls
+model context, present one result representation and retain the other for
+compatibility or validation.
+
 All advertised tools, escaped error messages, page continuations and oversized
 mutation previews have response-budget regressions. Tool schema discovery has
 a separate user-approved 160 KiB ceiling, measured by the MCP client and installed-package

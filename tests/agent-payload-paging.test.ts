@@ -5,17 +5,24 @@ import { createInMemoryEventHistory } from "../src/core/event-history-authoritat
 import { createIndexedDbEventHistory } from "../src/core/event-history-indexeddb";
 import { createAgentService } from "../src/extension/panel/agent-service";
 import { createWorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
-import { appendEvents } from "./support/mcp-efficiency";
+import { appendEvents, waitFor } from "./support/mcp-efficiency";
 
 type Page = {
   evidence: { identity: { sequence: number } }[];
   nextCursor: string | null;
   totals: { matching: number };
+  discoveries: Record<string, { nextCursor: string | null }>;
   readPoint: unknown;
 };
 
+// Compare all returned data independently of per-call opaque handles.
+function comparable(page: Page) {
+  const discoveries = Object.fromEntries(Object.entries(page.discoveries).map(([key, facet]) => [key, { ...facet, nextCursor: !!facet.nextCursor }]));
+  return { ...page, discoveries, nextCursor: !!page.nextCursor };
+}
+
 describe.each(["memory", "indexeddb", "volatile"])("byte-bounded agent reads (%s)", tier => {
-  it("loads at most one extra payload while preserving the largest fitting prefix and frozen order", async () => {
+  async function setup() {
     vi.stubGlobal("indexedDB", new IDBFactory());
     vi.stubGlobal("IDBKeyRange", IDBKeyRange);
     const panelSessionId = "page-proof";
@@ -25,6 +32,96 @@ describe.each(["memory", "indexeddb", "volatile"])("byte-bounded agent reads (%s
     try {
       await appendEvents(history, 0, 100);
       const agent = panel.agent!;
+      await waitFor(() => agent.status().pageEpoch === "eff-proof-page", "panel epoch", 3000);
+      return { history, panel, agent, panelSessionId };
+    } catch (error) {
+      await panel.disposeAndWait();
+      vi.unstubAllGlobals();
+      throw error;
+    }
+  }
+
+  it("pages a large facet at a frozen boundary without dropping values or moving the example", async () => {
+    const { history, panel, agent, panelSessionId } = await setup();
+    try {
+      const service = createAgentService(agent, panelSessionId, () => "read");
+      const read = (args: Record<string, unknown>) => service.call("query_evidence", { panelSessionId, ...args }) as Promise<Page>;
+      const base = { within: "page", fields: ["quantity", "status"] };
+      const first = await read({ ...base, limit: 1 });
+      await appendEvents(history, 100, 1);
+      // Fit a facet page and one row together, then resume at the same boundary.
+      const combined = { ...base, limit: 1, maxBytes: 5000 };
+      const facet = { facet: "key", limit: 40 };
+      const discover = async (cursor?: string) => await read({ ...combined, at: first.readPoint,
+        discover: [{ ...facet, ...(cursor ? { cursor } : {}) }] }) as Page & {
+          discoveries: { key: { values: unknown[]; nextCursor: string | null; distinctTotal: number } };
+        };
+      const all = await read({ ...combined, at: first.readPoint, maxBytes: 16384, discover: [facet] }) as Awaited<ReturnType<typeof discover>>;
+      let part = await discover();
+      const startCursor = part.discoveries.key.nextCursor;
+      expect(startCursor).toBeTruthy();
+      const values: unknown[] = [];
+      for (;;) {
+        expect(part.readPoint).toEqual(first.readPoint);
+        expect(part.evidence).toEqual(all.evidence);
+        expect(agentToolResultBytes(part)).toBeLessThanOrEqual(5000);
+        const page = part.discoveries.key;
+        expect(page.distinctTotal).toBe(all.discoveries.key.distinctTotal);
+        expect(page.values.length).toBeGreaterThan(0);
+        values.push(...page.values);
+        expect(values.length).toBeLessThanOrEqual(page.distinctTotal);
+        if (!page.nextCursor) break;
+        part = await discover(page.nextCursor);
+      }
+      expect(values).toEqual(all.discoveries.key.values);
+      await expect(read({ ...combined, at: first.readPoint, sequenceWindow: { after: 2 },
+        discover: [{ ...facet, cursor: startCursor }] })).rejects.toThrow("QUERY_OPTIONS_CHANGED");
+      // An active facet can have pins outside the ordered page. Never drop them.
+      await expect(read({ ...combined, where: { key: ["KEY-00"] }, discover: [facet] })).rejects.toThrow("RESULT_BUDGET_EXCEEDED");
+      service.revoke();
+      await expect(discover(startCursor!)).rejects.toThrow("CURSOR_EXPIRED");
+    } finally {
+      await panel.disposeAndWait();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("freezes bundles without reading projections and rejects a cleared boundary", async () => {
+    const { history, panel, agent, panelSessionId } = await setup();
+    try {
+      const steps: unknown[] = [];
+      const service = createAgentService({
+        ...agent,
+        async query(input) {
+          const result = await agent.query(input);
+          steps.push(result.telemetry);
+          return result;
+        }
+      }, panelSessionId, () => "read");
+      const bundle = (at?: unknown) => service.call("read_bundle", {
+        panelSessionId, pageEpoch: "eff-proof-page", maxBytes: 16384, ...(at ? { at } : {}),
+        operations: [{ id: "one", kind: "evidence", args: { within: "page", limit: 1 } }]
+      }) as Promise<{ readPoint: unknown }>;
+      const first = await bundle();
+      await appendEvents(history, 100, 1);
+      const frozen = await bundle(first.readPoint);
+      for (const result of [first, frozen]) expect(result).toMatchObject({
+        status: "COMPLETE", readPoint: first.readPoint,
+        results: [{ status: "OK", result: { readPoint: first.readPoint, totals: { matching: 100 } } }]
+      });
+      expect(steps).toHaveLength(4);
+      for (const step of [steps[0], steps[2]]) expect(step).toMatchObject({ projectionReads: 0, payloadHydrations: 0, postingReads: 0, fullRetainedScan: false });
+      await history.clear();
+      await expect(bundle(first.readPoint)).rejects.toThrow("HISTORY_INTERVAL_UNAVAILABLE");
+    } finally {
+      await panel.disposeAndWait();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("loads at most one extra payload while preserving the largest fitting prefix and frozen order", async () => {
+    const { history, panel, agent, panelSessionId } = await setup();
+    try {
       const loads: number[] = [];
       const service = createAgentService({
         ...agent,
@@ -79,7 +176,7 @@ describe.each(["memory", "indexeddb", "volatile"])("byte-bounded agent reads (%s
       ]) {
         const reference = await eager.call("query_evidence", { panelSessionId, ...args }) as Page;
         const actual = await read(args);
-        expect({ ...actual, nextCursor: !!actual.nextCursor }).toEqual({ ...reference, nextCursor: !!reference.nextCursor });
+        expect(comparable(actual)).toEqual(comparable(reference));
         expect(agentToolResultBytes(actual)).toEqual(agentToolResultBytes(reference));
       }
       const descending = await read({ ...base, order: "NEWEST_FIRST", discover: [{ facet: "mode" }] });

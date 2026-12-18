@@ -274,6 +274,9 @@ export async function provePortableInspection(root: string, panel: CdpRequestCli
     assert.equal(status.companion.extensionId, extensionId);
     assert.equal(status.companion.protocolVersion, 1);
     assert.ok(status.capabilities.includes("query_command_state") && status.capabilities.includes("wait_for_operation"));
+    const catalog = await client.listTools();
+    assert.equal(catalog.tools.length, 37);
+    assert.ok(Buffer.byteLength(JSON.stringify(catalog)) <= 134 * 1024);
     const query = await call("query_evidence", { panelSessionId, within: "page", text: "cdp-same-tab-four", limit: 10, includePayload: true, maxBytes: 65536 });
     assert.ok(query.evidence.some((entry: any) => entry.payload?.item?.name === "cdp-same-tab-four"));
     const statusAfterPayloadRead = await call("get_status", { panelSessionId });
@@ -284,7 +287,22 @@ export async function provePortableInspection(root: string, panel: CdpRequestCli
     assert.equal(summary.distinctTotal, 1);
     assert.equal(summary.values[0].value.value, "ITEM-UPDATE");
     assert.equal(summary.evidence, undefined, "Indexed summaries do not send source events.");
-    const projected = await call("query_evidence", { panelSessionId, within: "page", text: "cdp-same-tab-four", where: { kind: ["ITEM-UPDATE"], mode: ["MERGE"] }, at: summary.readPoint, fields: ["value"], limit: 1 });
+    const sample = { within: "page", text: "cdp-same-tab-four", where: { kind: ["ITEM-UPDATE"], mode: ["MERGE"] }, fields: ["value"], limit: 1 };
+    const projected = await call("query_evidence", { panelSessionId, ...sample, at: summary.readPoint });
+    const combined = await call("query_evidence", { panelSessionId, ...sample, where: { mode: ["MERGE"] },
+      at: summary.readPoint, discover: [{ facet: "kind", limit: 40 }] });
+    assert.deepEqual(combined.evidence, projected.evidence);
+    assert.equal(combined.discoveries.kind.nextCursor, null);
+    assert.equal(combined.discoveries.kind.values[0].count, summary.values[0].count);
+    const bundle = await call("read_bundle", { panelSessionId, pageEpoch: status.pageEpoch, at: summary.readPoint,
+      maxBytes: 16384, operations: [
+        { id: "kinds", kind: "summary", args: { within: sample.within, text: sample.text, where: sample.where, facet: "kind" } },
+        { id: "row", kind: "evidence", args: sample }
+      ] });
+    assert.equal(bundle.status, "COMPLETE");
+    for (const entry of bundle.results) assert.deepEqual(entry.result.readPoint, summary.readPoint);
+    assert.deepEqual(bundle.results[0].result.values, summary.values);
+    assert.deepEqual(bundle.results[1].result.evidence, projected.evidence);
     assert.deepEqual(projected.evidence[0].fields, { value: { state: "concrete", value: "cdp-live-four" } });
     assert.equal(projected.evidence[0].payload, undefined);
     const exact = await call("get_evidence", { panelSessionId, evidence: projected.evidence[0].identity, fields: ["value"] });

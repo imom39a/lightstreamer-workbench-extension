@@ -74,6 +74,6 @@ export function shortenedEvidenceCursor(result: EvidenceSnapshot, count: number)
 
 export function omissions(payloadRequested: boolean): string[] {
   return payloadRequested
-    ? ["Client Message bodies are redacted; raw transport text is omitted."]
-    : ["Item Update payloads were not requested; Client Message bodies and raw transport text are omitted."];
+    ? ["Client Message bodies redacted. Raw transport omitted."]
+    : ["Full payloads, Client Message bodies and raw transport omitted."];
 }

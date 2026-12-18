@@ -10,6 +10,8 @@ import type { CompanionChannel } from "../portable-channel";
 import { agentToolFailure, agentToolResult, agentToolResultBytes } from "./tool-result";
 import { AGENT_MCP_INITIALIZATION_INSTRUCTIONS, AGENT_READ_CONTRACT_RESOURCE_URI, AGENT_READ_GUIDANCE, investigationPrompt } from "./guidance";
 
+// Discovery is static across sessions. Permissions and capabilities stay live.
+const publicTools = AGENT_TOOLS.map(({ mutation: _mutation, ...tool }) => tool);
 const cursorReads = new Set(["search_scope", "query_evidence", "search_evidence", "summarize_evidence", "query_command_rows"]);
 const consequential = new Set(["execute_local_injection", "execute_server_injection", "control_scenario"]);
 
@@ -27,7 +29,7 @@ export function createMcpServer(channel: CompanionChannel) {
   const server = new Server({ name: "lightstreamer-workbench", version: metadata.version }, {
     capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: AGENT_MCP_INITIALIZATION_INSTRUCTIONS
   });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: AGENT_TOOLS.map(({ mutation: _mutation, ...tool }) => tool) }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: publicTools }));
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [{
     uri: AGENT_READ_CONTRACT_RESOURCE_URI, name: "workbench-read-contract", title: "Workbench agent read contract",
     description: "Static, bounded guidance for scoped Evidence reads and safe Local Injection reproduction.", mimeType: "text/markdown"

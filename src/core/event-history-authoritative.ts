@@ -1639,6 +1639,10 @@ function createMemoryHistory(options: MemoryEventHistoryOptions): MemoryEventHis
       return Promise.resolve({ ok: false, problem: evidenceReadProblem("READ_POINT_UNAVAILABLE", "The requested Evidence read point is unavailable.") });
     }
 
+    if (request.page.boundaryOnly) {
+      const coverage = coverageFor(capacityTier, fallback, Boolean(terminal));
+      return Promise.resolve({ ok: true, value: makeEvidenceSnapshot(readPoint, [], 0, 0, new Map(), "COMPLETE", coverage, "MEMORY_FALLBACK", null, null, null, telemetry) });
+    }
     const around = normalizeAround(request.filter.around, readPoint.retainedRange);
     const filter = around === request.filter.around ? request.filter : { ...request.filter, around };
     let cursor: ReturnType<typeof decodeEvidenceQueryCursor>;

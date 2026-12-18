@@ -13,11 +13,18 @@ import { boundedRecords, cloneCredentialSafe, compactWaitEvidence, projectReadRe
 const EMPTY_ARRAY_BYTES = agentToolResultBytes([]);
 const CURSOR_PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
 
-function queryMetadata(result: EvidencePageMetadata, query: AgentQueryInput) {
+const DISCOVERY_PREFIX = "d:";
+const DISCOVERY_PLACEHOLDER = DISCOVERY_PREFIX + CURSOR_PLACEHOLDER;
+
+function queryMetadata(result: EvidencePageMetadata, query: AgentQueryInput, continuation: (cursor: string) => string = () => DISCOVERY_PLACEHOLDER) {
+  const discoveries = Object.fromEntries([...result.discoveries].map(([key, value]) => {
+    const { resumeCursor: _resume, ...visible } = value as typeof value & { resumeCursor?: string | null };
+    return [key, { ...visible, nextCursor: value.nextCursor ? continuation(value.nextCursor) : null }];
+  }));
   return { readPoint: result.readPoint, totals: result.totals, coverage: result.coverage, evaluation: result.evaluation, storage: result.storage,
     ...(result.fieldEvaluation ? { fieldEvaluation: result.fieldEvaluation } : {}), ...(result.aggregate ? { aggregate: cloneCredentialSafe(result.aggregate) } : {}),
     ...(query.sequenceWindow ? { sequenceWindow: { after: query.sequenceWindow.after, through: query.sequenceWindow.through ?? result.readPoint.committedEvidenceBoundary?.sequence ?? 0 } } : {}),
-    discoveries: cloneCredentialSafe(Object.fromEntries([...result.discoveries].map(([key, value]) => { const { resumeCursor: _resume, ...visible } = value as typeof value & { resumeCursor?: string }; return [key, visible]; }))), omissions: omissions(query.includePayload) };
+    discoveries: cloneCredentialSafe(discoveries), omissions: omissions(query.includePayload) };
 }
 
 const BUNDLE_TOOLS = { evidence: "query_evidence", summary: "summarize_evidence", aggregate: "aggregate_evidence", "command-key": "query_command_state", "command-keys": "query_command_keys", "command-rows": "query_command_rows" } as const;
@@ -33,14 +40,15 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
       const epoch = args.pageEpoch;
       const checkPage = () => { assertNotCancelled(signal); if (runtime.status().pageEpoch !== epoch) throw new Error("TARGET_CHANGED: The inspected page changed during this read bundle."); };
       checkPage();
-      const frozen = await guardedQuery({ at: args.at ?? "LATEST_COMMITTED", scope: { kind: "NONE" }, filter: createFilter(), size: 1, includePayload: false }, signal);
+      const started = performance.now();
+      const workBudget = args.workBudget ?? DEFAULT_QUERY_WORK;
+      const frozen = await guardedQuery({ at: args.at ?? "LATEST_COMMITTED", scope: { kind: "NONE" },
+        boundaryOnly: true, filter: createFilter(), size: 1, includePayload: false, workBudget }, signal);
       const readPoint = frozen.readPoint;
       const sameBoundary = (point: EvidenceReadPoint) => JSON.stringify([point.interval, point.committedEvidenceBoundary]) === JSON.stringify([readPoint.interval, readPoint.committedEvidenceBoundary]);
       const perRead = Math.max(4096, Math.floor((budget - 2048) / operations.length));
       const createdCursors: string[] = [];
       const results: { id: string; kind: string; status: string; result?: unknown; error?: unknown }[] = [];
-      const started = performance.now();
-      const workBudget = args.workBudget ?? DEFAULT_QUERY_WORK;
       try {
         for (const operation of operations) {
           checkPage();
@@ -136,6 +144,18 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
         fields = saved.fields;
         maxBytes = saved.maxBytes ?? maxBytes;
       }
+      const windowKey = query.sequenceWindow ? JSON.stringify([query.sequenceWindow.after, query.sequenceWindow.through]) : "";
+      // The storage cursor binds the facet, search, size, filter and read point.
+      // Keep its potentially large encoded contents inside this Panel Session.
+      if (!args.cursor && query.discover?.some(d => d.cursor?.startsWith(DISCOVERY_PREFIX))) {
+        query = { ...query, discover: query.discover.map(d => {
+          if (!d.cursor?.startsWith(DISCOVERY_PREFIX)) return d;
+          const saved = state.discoveryCursors.get(d.cursor);
+          if (!saved || saved.pageEpoch !== runtime.status().pageEpoch) throw new Error("CURSOR_EXPIRED: Discovery expired. Start a new query.");
+          if (saved.windowKey !== windowKey) throw new Error("QUERY_OPTIONS_CHANGED: Keep the original discovery sequence window.");
+          return { ...d, cursor: saved.cursor };
+        }) };
+      }
       const needsPayload = query.includePayload || Boolean(fields?.length);
       const projected = new Map<number, ReturnType<typeof projectReadRecord>>();
       const project = (record: DeterministicEvidenceRecord) => {
@@ -163,10 +183,34 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
         ...(needsPayload && query.size > 1 ? { payloadFits } : {}) }, signal);
       if (args.within === "current-investigation" && result.evaluation !== "COMPLETE") throw new Error("UNSUPPORTED_FILTER: The current investigation cannot be evaluated completely. Start fresh with within:page or an exact scopeId before making a count or absence claim.");
       const records = result.page.evidence.map(project);
-      const metadata = queryMetadata(result, query);
+      const pending = new Map<string, string>();
+      const shorten = (cursor: string) => {
+        const token = DISCOVERY_PREFIX + crypto.randomUUID();
+        pending.set(token, cursor);
+        return token;
+      };
+      let metadata = queryMetadata(result, query, shorten);
       const response = (count: number) => ({ ...metadata, evidence: records.slice(0, count), nextCursor: count < records.length || result.page.nextCursor ? CURSOR_PLACEHOLDER : null });
+      // Prefer the full facet page. If even one row cannot fit, page a single
+      // ordered facet without rescanning. Pins can lie outside that ordering.
+      const minimum = Math.min(records.length, 1);
+      const facet = result.discoveries.size === 1 ? result.discoveries.values().next().value : undefined;
+      if (facet?.state === "AVAILABLE" && facet.resumeCursor && !facet.values.some(v => v.pinned)
+        && agentToolResultBytes(response(minimum)) > maxBytes) {
+        const prefix = (length: number, nextCursor: string) => new Map([[facet.facet, { ...facet, values: facet.values.slice(0, length), nextCursor }]]);
+        const length = fitAgentPrefix(facet.values.length, maxBytes, n => ({
+          ...response(minimum), ...queryMetadata({ ...result, discoveries: prefix(n, DISCOVERY_PLACEHOLDER) }, query)
+        }), "A facet value and Evidence example exceed maxBytes. Read the summary and example separately at the same read point.");
+        const cursor = reanchorFacetDiscoveryCursor(facet.resumeCursor, facet.values.slice(0, length), facet.values.length - length);
+        pending.clear();
+        metadata = queryMetadata({ ...result, discoveries: prefix(length, cursor) }, query, shorten);
+      }
       const count = fitAgentPrefix(records.length, maxBytes, response, "One Evidence record or query metadata exceeds maxBytes. Narrow the query or request fewer fields.");
       const canonical = shortenedEvidenceCursor(result, count);
+      if (pending.size) {
+        const pageEpoch = runtime.status().pageEpoch;
+        for (const [token, cursor] of pending) state.discoveryCursors.set(token, { cursor, pageEpoch, windowKey });
+      }
       return { ...response(count), nextCursor: saveNextCursor(query, result.readPoint, canonical, fields, maxBytes) };
     },
     async summarize_evidence(args, signal) {

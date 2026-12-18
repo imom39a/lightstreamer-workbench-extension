@@ -39,6 +39,13 @@ keys through summary pages. Counts refer to retained Evidence records.
 For all Item Updates, remove the operation filter. Reuse the example's
 identity for preparation or for `get_evidence` if further detail is needed.
 
+For a small key breakdown and one example with no key filter, combine the last
+two calls by adding `"discover":[{"facet":"key","limit":40}]` to the example
+and omitting `at` on the first call. Check `discoveries.key.state` and
+`discoveries.key.nextCursor`. To page keys, repeat at the returned `readPoint`
+with that cursor inside `discover[0]`. The top-level cursor pages records.
+Prefer the summary for large or filtered breakdowns.
+
 All default compact results have an 8192-byte serialized MCP result budget,
 including compatibility text and structured data. `maxBytes` explicitly chooses
 4096–65536 bytes. A page can contain fewer records than its `limit` to fit.

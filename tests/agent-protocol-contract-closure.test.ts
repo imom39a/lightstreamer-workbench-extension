@@ -12,9 +12,9 @@ const validateCheckpoint = (check: unknown) => validateScenarioCheckpoint(check 
 
 describe("canonical agent protocol closure", () => {
   it("publishes independently resolvable schemas and rejects empty success results for every tool", () => {
-    for (const tool of AGENT_TOOLS) {
-      const validateInput = ajv().compile(tool.inputSchema);
-      const validateOutput = ajv().compile(tool.outputSchema);
+    for (const validator of [ajv(), new Ajv2020({ strict: false })]) for (const tool of AGENT_TOOLS) {
+      const validateInput = validator.compile(tool.inputSchema);
+      const validateOutput = validator.compile(tool.outputSchema);
       expect(validateInput, tool.name).toBeTypeOf("function");
       expect(validateOutput({}), tool.name).toBe(false);
       expect(validateOutput({ error: { code: "QUERY_FAILED", message: "failure", automaticRetry: false } }), tool.name).toBe(true);
@@ -135,6 +135,22 @@ describe("canonical agent protocol closure", () => {
     expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(original).length);
     const before = ajv().compile(original), after = ajv().compile(compact);
     for (const value of [{}, null, [], { id: "a", kind: "step", delay: 0 }, { id: "a", name: "Name", kind: "checkpoint", ready: true }, { id: "a", kind: "checkpoint", delay: 0, ready: true }, { id: "a", kind: "step", delay: -1 }, { id: "a", kind: "step", delay: 0, unknown: 1 }]) expect(after(value)).toBe(before(value));
+  });
+  it("only elides object types enforced by the direct union parent", () => {
+    for (const keyword of ["anyOf", "oneOf"]) {
+      const original = { type: "object", [keyword]: [
+        { type: "object", required: ["value"], properties: { value: { type: "object" } } },
+        { type: "string" }
+      ] };
+      const compact = compactAgentSchema(original);
+      expect(compact).toHaveProperty("type", "object");
+      expect(compact).not.toHaveProperty([keyword, "0", "type"]);
+      expect(compact).toHaveProperty([keyword, "1", "type"], "string");
+      for (const validator of [new Ajv({ strict: false }), new Ajv2020({ strict: false })]) {
+        const before = validator.compile(original), after = validator.compile(compact);
+        for (const value of [{ value: {} }, { value: 2 }, {}, "text", null, []]) expect(after(value)).toBe(before(value));
+      }
+    }
   });
   it("preserves overlapping numeric choices and parent types while compacting disjoint nullable choices", () => {
     const fixtures = [
