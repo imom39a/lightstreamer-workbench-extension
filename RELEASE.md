@@ -13,13 +13,39 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
-## Version 2.1.0 browser agent release — preparation, December 24, 2026
+## Version 2.1.0 browser agent release — December 24, 2026
 
-Before preparation, the Chrome Web Store reported 2.0.11 published at 100%
-with no pending submission. Mozilla's public API listed 2.0.11 as public.
-Both stores use the same 2.1.0 source with separate browser packages. The
-[Firefox release and reviewer notes](store-listing/firefox-submission.json)
-accompany the paired reviewer source.
+**Chrome is under review.** The Chrome Web Store accepted the frozen 2.1.0
+ZIP and the request to publish automatically after review. A separate status
+check returned `PENDING_REVIEW` for 2.1.0 at 100% and `PUBLISHED` for 2.0.11
+at 100%. The listing, fourth screenshot, reviewer instructions and permission
+justifications were updated. With maintainer approval, the submission restores
+all nine documented data categories that were unchecked in the dashboard.
+They describe what inspected applications can contain. This correction does
+not add data collection.
+
+**Firefox is prepared for submission.** Mozilla lists 2.0.11 as public.
+The Developer Hub requires the maintainer to review and accept its agreement
+and policies before upload. Use the frozen Firefox ZIP, its paired source and
+the [release and reviewer notes](store-listing/firefox-submission.json).
+
+[Release run 51641961355](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/51641961355)
+froze both production packages from
+[`bf759fe`](https://github.com/imom39a/lightstreamer-workbench-extension/commit/bf759fea85d3b0ad3366f7ab9d6530a168c946d9).
+After two macOS runner capacity failures, `workbench-release-verification-3`
+recorded success for all nine gates. The automated publishers stopped with
+`RELEASE_CHROME_CONFIG` and `RELEASE_AMO_CONFIG` before any store operation.
+The local Chrome publisher used the verified bundle and recorded accepted
+upload and submission receipts. Do not rerun publication for this submission.
+
+| Frozen artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Chrome `lightstreamer-workbench-v2.1.0.zip` | 576,475 | `b0cfff489bf44bdded8a70c63778701f4531f1fdf7beab4d66b1444fee6b86e1` |
+| Firefox `lightstreamer-workbench-firefox-v2.1.0.zip` | 578,925 | `15676f3bfc515b60fb92db8827ef51c838d09ce2c30f2898ff50c26888b51b3b` |
+| Firefox reviewer source | 981,315 | `00a6cdbcc5713c5a193913fd4f3357d4550c8f7f2f6fc33da32ae461013f835a` |
+
+Manifest SHA-256 is `0d964c9aeae7b592823ce42ed2cf5b4e6d4d4059a2662f593442f74bedc35474`.
+Rebuilding from the Firefox reviewer source reproduced every packaged file.
 
 The extension icon now stores exact-origin website permissions in the current
 profile. Authorized browser agents can start a session without opening DevTools.

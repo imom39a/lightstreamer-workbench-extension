@@ -1,9 +1,11 @@
 ## Extension 2.1.0 — browser agent access
 
-**Release candidate.** Check your installed version before using these steps.
-On December 24, 2026, both stores offered 2.0.11.
+**Chrome is under review. Firefox is awaiting submission.** On December 24,
+2026, both stores still offered 2.0.11. Check your installed version before
+using these steps. You can try 2.1.0 now with the
+[source build]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally).
 
-The source build connects to trusted agents through the browser. Open the
+Workbench 2.1.0 connects to trusted agents through the browser. Open the
 extension icon on your application, choose **Allow on this website**, then
 ask your agent to start a session. DevTools can stay closed. The agent
 needs access to the Workbench context in the same browser profile.
@@ -21,6 +23,11 @@ Client Message from the toolbar. In Chrome they also restore the connection
 on the active tab after an update. Opening the toolbar does not grant agent
 access. Persistent host access, Firefox data categories and usage analytics
 stay unchanged.
+
+The Chrome submission restores nine data categories listed in the
+[privacy policy]({{site}}privacy/). They describe information that inspected
+applications can contain. This disclosure update does not change what
+Workbench collects.
 
 This build removes the separate Workbench server. If your agent app starts
 one, disable that entry when upgrading. Clients that can only connect to a
