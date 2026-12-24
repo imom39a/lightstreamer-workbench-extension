@@ -22,7 +22,7 @@ Workbench captures application field values, COMMAND keys, and Client Messages. 
 | Data path | Information handled | Destination |
 | --- | --- | --- |
 | Capture and inspection | Lightstreamer application data, runtime details, and server addresses | Temporary Event History in the browser; deliberate local exports or copies |
-| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agent in the source build or local agent client in earlier builds. Requested data may reach its model provider |
+| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agent in 2.1.0 or later, or local agent client in earlier builds. Requested data may reach its model provider |
 | Extension usage analytics | Fixed Workbench feature names, foreground engagement time, coarse outcomes, version, event time, and a random installation identifier | Google Analytics while analytics is enabled |
 
 The web-history or browsing-activity disclosure includes inspected-page URLs. Workbench does not request access to the browser's history database. It does not request device-location access; location information can occur inside captured application values.
@@ -70,7 +70,7 @@ Workbench does not send captured Evidence to the maintainers or an analytics ser
 
 ### Agent access
 
-**Source build.** Website and panel access start off. Only use a trusted
+**Workbench 2.1.0 and later.** Website and panel access start off. Only use a trusted
 browser agent. Workbench uses the agent's existing browser debugging access.
 A grant does not identify an individual agent. A debugger may also have
 independent access to browser data and controls. Revoking access in Workbench

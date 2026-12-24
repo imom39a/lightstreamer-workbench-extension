@@ -4,7 +4,7 @@ A developer-tools extension for Chrome and desktop Firefox applications that use
 
 Inspect clients, Sessions, Subscriptions, Item Updates, snapshots, COMMAND keys, and outbound Client Messages. Test updates with Local Injection or send reviewed Client Messages with Server Injection.
 
-[Install from Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Get started](https://imom39a.github.io/lightstreamer-workbench-extension/docs/getting-started/) · [Browser agent guide](docs/browser-agent.md) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
+[Install from Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Install for Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) · [Get started](https://imom39a.github.io/lightstreamer-workbench-extension/docs/getting-started/) · [Browser agent guide](docs/browser-agent.md) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
 
 ## Use Workbench
 
@@ -18,8 +18,8 @@ Capture is observational. Workbench does not create clients or subscribe for the
 
 ## Agent access
 
-The source build connects directly to a trusted browser agent. Access starts
-off. In a regular tab, click the Workbench icon, check the exact origin and
+Workbench 2.1.0 and later connect directly to a trusted browser agent.
+Access starts off. In a regular tab, click the Workbench icon, check the exact origin and
 choose **Allow on this website**. Ask your agent to start a session on that
 tab. DevTools can stay closed.
 

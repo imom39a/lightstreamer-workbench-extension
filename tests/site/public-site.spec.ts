@@ -82,6 +82,7 @@ test("desktop home is a documentation overview with real task routes", async ({ 
   expect((await main.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(250);
   await expect(main.getByRole("img")).toHaveCount(1);
   await expect(main.getByRole("link", { name: /Install Workbench from the Chrome Web Store/ })).toHaveCount(1);
+  await expect(main.getByRole("link", { name: "Mozilla Add-ons for Firefox" })).toHaveAttribute("href", "https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/developer-guide/"]')).toContainText("Inspect activity");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/local-injection/"]')).toContainText("Test an Item Update");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/server-injection/"]')).toContainText("Send a Client Message");

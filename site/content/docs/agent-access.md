@@ -1,4 +1,4 @@
-Follow the [installation steps]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally) for the **browser-only source build**. Check [release notes]({{site}}releases/) for store availability.
+These steps require Workbench 2.1.0 or later. Install [Workbench for Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) or follow the [installation steps]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally) for the **browser-only source build**. Check [release notes]({{site}}releases/) for Chrome availability.
 
 ## Install a matching extension
 

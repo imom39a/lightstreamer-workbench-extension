@@ -28,7 +28,7 @@ Each website session and DevTools panel has its own temporary history. Stopping 
 
 ## Can a browser agent use Workbench?
 
-Yes, in the browser-only source build. A trusted agent with existing debugging access can inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
+Yes, in Workbench 2.1.0 or later. A trusted agent with existing debugging access can inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
 
 ## What do I need to install?
 

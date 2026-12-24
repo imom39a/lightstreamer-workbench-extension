@@ -1,7 +1,8 @@
 # Direct browser access in Workbench
 
-The [source build](../CONTRIBUTING.md#load-the-extension-locally) supports
-agents through the **Chrome application tab** or
+Install [Workbench for Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/)
+or the [source build](../CONTRIBUTING.md#load-the-extension-locally).
+Workbench 2.1.0 and later support agents through the **Chrome application tab** or
 the **extension background** in Chrome and desktop Firefox. Both paths use
 the agent's existing browser debugging access in the profile running
 Workbench. DevTools can stay closed. No separate service or new tab is

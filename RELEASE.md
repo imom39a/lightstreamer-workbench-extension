@@ -24,10 +24,32 @@ all nine documented data categories that were unchecked in the dashboard.
 They describe what inspected applications can contain. This correction does
 not add data collection.
 
-**Firefox is prepared for submission.** Mozilla lists 2.0.11 as public.
-The Developer Hub requires the maintainer to review and accept its agreement
-and policies before upload. Use the frozen Firefox ZIP, its paired source and
-the [release and reviewer notes](store-listing/firefox-submission.json).
+**[Firefox 2.1.0 is public](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**
+After the maintainer accepted Mozilla's
+agreement and policies, the Developer Hub confirmed “Version Submitted” for
+the public desktop Firefox listing. [Version 6920621](https://addons.mozilla.org/en-US/developers/addon/lightstreamer-workbench/versions/6920621)
+shows file `5464630`, Firefox 140+, Apache License 2.0, the paired reviewer
+source and the exact [release and reviewer notes](store-listing/firefox-submission.json).
+Mozilla initially showed “Awaiting Review” and then approved the version on
+December 24. The public listing, fourth screenshot and hosted privacy notice
+now cover browser agent access. The notice retains disclosures for earlier
+versions that used the local service.
+
+Mozilla validated upload `b7a161207466430e86f4b539281c76d2` with zero errors,
+three warnings and zero notices. One warning concerns Firefox for Android,
+which this desktop release excludes. The other two flag generated React DOM
+`innerHTML` assignments in `extension/panel/index.js`.
+
+The public API identified 2.1.0 as current and file `5464630` as public.
+The [signed XPI](https://addons.mozilla.org/firefox/downloads/file/5464630/lightstreamer_workbench-2.1.0.xpi)
+download was 618,057 bytes. Its SHA-256 matched Mozilla's published digest
+`6103ccd5bee3da093930c423dc006df3b5fc7e82e46a14a84cd1c535fe08130d`.
+All 35 non-manifest files from the frozen ZIP matched byte for byte. The
+manifest parsed identically and Mozilla added five `META-INF` signing files.
+With signature enforcement enabled, desktop Firefox 161.0.1 on macOS
+installed the XPI in a disposable offline profile and opened the 2.1.0
+DevTools panel on a loopback page. Evidence was visible. Analytics was off
+and the optional native permission was absent.
 
 [Release run 51641961355](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/51641961355)
 froze both production packages from

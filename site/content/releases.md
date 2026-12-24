@@ -1,9 +1,9 @@
 ## Extension 2.1.0 — browser agent access
 
-**Chrome is under review. Firefox is awaiting submission.** On December 24,
-2026, both stores still offered 2.0.11. Check your installed version before
-using these steps. You can try 2.1.0 now with the
-[source build]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally).
+**[Firefox 2.1.0 is available](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**
+Mozilla published it on December 24, 2026. Chrome 2.1.0 is under review.
+The Chrome Web Store still offers 2.0.11. To try 2.1.0 in Chrome before
+approval, use the [source build]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally).
 
 Workbench 2.1.0 connects to trusted agents through the browser. Open the
 extension icon on your application, choose **Allow on this website**, then

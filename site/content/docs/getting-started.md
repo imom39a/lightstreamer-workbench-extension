@@ -6,7 +6,7 @@
 
 The browser extension is enough for inspection. It uses the application's existing Lightstreamer connection. Workbench does not require an account or a Workbench server. Firefox private browsing is disabled for this release.
 
-For optional [agent access]({{site}}docs/agent-access/) in the source build, a trusted agent needs access to the Workbench debugging context. You can keep DevTools closed for a website session. The steps below cover manual inspection.
+For optional [agent access]({{site}}docs/agent-access/), install Workbench 2.1.0 or later. A trusted agent needs access to the Workbench debugging context. You can keep DevTools closed for a website session. The steps below cover manual inspection.
 
 ## Install
 

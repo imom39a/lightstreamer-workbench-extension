@@ -6,7 +6,7 @@
   <section class="a-home-section a-start" aria-labelledby="a-start-title">
     <div class="a-section-heading"><span class="a-section-number">01</span><h2 id="a-start-title">Start with a live page</h2></div>
     <div class="a-section-body">
-      <p><a href="{{store}}" target="_blank" rel="noopener noreferrer">Install Workbench from the Chrome Web Store</a>. Check <a href="{{site}}releases/">release notes</a> for Firefox availability. Open developer tools on the application page and select Workbench. The <a href="{{site}}docs/getting-started/">getting started guide</a> shows how to check Capture and inspect your first Session.</p>
+      <p><a href="{{store}}" target="_blank" rel="noopener noreferrer">Install Workbench from the Chrome Web Store</a> or <a href="https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/" target="_blank" rel="noopener noreferrer">Mozilla Add-ons for Firefox</a>. Check the <a href="{{site}}releases/">release notes</a> for available versions. Open developer tools on the application page and select Workbench. The <a href="{{site}}docs/getting-started/">getting started guide</a> shows how to check Capture and inspect your first Session.</p>
     </div>
   </section>
 
@@ -35,7 +35,7 @@
 
   <section class="a-home-section" aria-labelledby="a-agent-title">
     <div class="a-section-heading"><span class="a-section-number">04</span><h2 id="a-agent-title">Connect a browser agent</h2></div>
-    <div class="a-section-body"><p>In the source build, allow a website from the Workbench icon. A trusted agent with browser debugging access can then connect with DevTools closed. Requested Evidence may reach your model provider. See the <a href="{{site}}docs/agent-access/">browser agent guide</a>.</p></div>
+    <div class="a-section-body"><p>In Workbench 2.1.0 or later, allow a website from the Workbench icon. A trusted agent with browser debugging access can then connect with DevTools closed. Requested Evidence may reach your model provider. See the <a href="{{site}}docs/agent-access/">browser agent guide</a>.</p></div>
   </section>
 
   <section class="a-home-section a-note-section" aria-labelledby="a-data-title">
