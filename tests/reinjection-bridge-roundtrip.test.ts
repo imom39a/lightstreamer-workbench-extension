@@ -48,7 +48,7 @@ describe("reinjection bridge round trip", () => {
         lastError: undefined,
         onConnect: {
           addListener(listener: (port: chrome.runtime.Port) => void) {
-            connectListener = listener;
+            if (registrationContext === "background") connectListener = listener;
           }
         },
         onMessage: {

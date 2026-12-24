@@ -1,8 +1,8 @@
 ## Store data categories
 
-Workbench inspects Lightstreamer application values. Those values can contain personal, health, financial, authentication, communication, or location information. The store disclosures cover this captured data, including local processing and requested MCP sharing. Each category may be absent from an individual Panel Session.
+Workbench inspects Lightstreamer application values. Those values can contain personal, health, financial, authentication, communication, or location information. The store disclosures cover this captured data, including local processing and sharing with an agent. Each category may be absent from an individual Panel Session.
 
-Workbench does not request browser-history or device-location access. It can handle the inspected page's URL and location values inside application data. Captured Evidence is excluded from usage analytics and is not sent to the maintainers. Requested MCP data can reach your configured model provider.
+Workbench does not request browser-history or device-location access. It can handle the inspected page's URL and location values inside application data. Captured Evidence is excluded from usage analytics and is not sent to the maintainers. Requested Evidence can reach your configured model provider.
 
 ## Export Evidence
 
@@ -18,11 +18,11 @@ An export is a local download. Workbench excludes credentials and Client Message
 
 ## Agent access
 
-Requested Evidence can pass to your local MCP client and its model provider. Local access has no authentication. Read [MCP setup]({{site}}docs/agent-access/#access-and-data) before connecting an agent.
+The browser-only build starts with access off. A website grant persists until revoked. Sharing a DevTools investigation is a separate choice for that panel. A debugger may have other browser permissions. Read [Agent access]({{site}}docs/agent-access/#access-and-data) before sharing data.
 
 ## Temporary storage
 
-Each Panel Session owns its Event History. A new panel starts empty. A controlled Close attempts erasure. An abnormal stop can leave residual data until the extension runs again.
+Each website or panel session owns its Event History. A new panel starts empty. A controlled Close attempts erasure. An abnormal stop can leave residual data until the extension runs again.
 
 See [retained history]({{site}}docs/evidence/#retained-history) for capacity, rolling retention, and storage failure behavior.
 

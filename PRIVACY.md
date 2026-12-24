@@ -22,7 +22,7 @@ Workbench captures application field values, COMMAND keys, and Client Messages. 
 | Data path | Information handled | Destination |
 | --- | --- | --- |
 | Capture and inspection | Lightstreamer application data, runtime details, and server addresses | Temporary Event History in the browser; deliberate local exports or copies |
-| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Local MCP client; requested data may then reach its configured model provider |
+| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agent in the source build or local agent client in earlier builds. Requested data may reach its model provider |
 | Extension usage analytics | Fixed Workbench feature names, foreground engagement time, coarse outcomes, version, event time, and a random installation identifier | Google Analytics while analytics is enabled |
 
 The web-history or browsing-activity disclosure includes inspected-page URLs. Workbench does not request access to the browser's history database. It does not request device-location access; location information can occur inside captured application values.
@@ -68,65 +68,56 @@ Workbench does not send captured Evidence to the maintainers or an analytics ser
 
 ## Local storage and exports
 
-### Agent access (source candidate)
+### Agent access
 
-Agent access is on by default in each open Workbench Panel Session, with both
-inspection and Local Injection available through the configured local companion.
-The panel connects automatically and retries when the companion starts later.
-The header status shows **On**, **Waiting**, or **Off** and opens Agent access and
-setup under **More actions**. The status does not toggle access; use the on/off
-control in More. A new panel uses the defaults. No access preference or
-connection configuration is persisted by the panel.
-The local MCP companion lets an agent request retained Evidence,
-normalized diagnostics, runtime Scope and Draft/Scenario outcomes. Local Injection invokes the
-application's local listeners; those listeners can themselves cause application
-effects. Agents can prepare Server Injection, but each exact Client Message
-requires the user's review and approval in Workbench before execution.
+**Source build.** Website and panel access start off. Only use a trusted
+browser agent. Workbench uses the agent's existing browser debugging access.
+A grant does not identify an individual agent. A debugger may also have
+independent access to browser data and controls. Revoking access in Workbench
+does not remove those privileges.
 
-Requested data leaves the extension for a local process and may then reach the
-agent's configured model provider under that provider's policies. The companion
-does not persist Evidence or log payloads. The interface omits raw transport
-text, redacts Client Message bodies and outcome text, and removes recognized
-credential-named fields, including in parseable JSON values. This is not a
-general secret detector: other Item Update values, identifiers, diagnostics,
-and the inspected URL's origin/path can remain private application data. URL
-query strings and fragments are not included in the page descriptor.
+**Allow on this website** saves the HTTP or HTTPS origin (scheme, hostname
+and port) in this profile's extension storage until revoked. All paths on
+that origin share the grant. The extension background can show an agent
+the IDs and origins of matching regular tabs. An agent can start a session
+in any of them. In Chrome a debugger can also reach the isolated Workbench
+script on an application tab. That interface only shows the calling tab and
+its current document. The website itself cannot call Workbench's tools.
 
-Captured application fields can contain personal information, health data,
-financial or payment data, authentication information, personal communications,
-and location information. Workbench handles these fields as developer-selected
-application Evidence; it does not determine their business meaning. This applies
-to both Chrome and Firefox, including data processed locally and requested
-through MCP.
+Opening the popup or granting access alone does not start Capture. Each
+requested session has its own temporary Event History. **Stop session**
+ends that tab's session and keeps the grant. A reload, document change,
+tab closure or background restart ends the session. **Revoke access**
+ends all website sessions for the origin and removes the grant. Use
+**Authorized websites** to manage grants for closed sites.
 
-The grant does not identify an individual agent. Authentication is
-off: any local process can use a connected panel's grant or impersonate
-the companion. Loopback/Origin checks do not isolate local processes or OS users.
-Use a trusted development machine. Turning access Off revokes access and pauses an
-agent Scenario, but cannot undo an update already sent. Closing the panel loses
-the temporary operation ledger; reconnecting never repeats an operation or resumes
-a Scenario, and unknown delivery is never automatically retried.
-Standalone setup only prints MCP configuration; it writes no files or registry
-entries. The default output requires no credential or approval exchange.
-The companion binds exclusively to `127.0.0.1`; requested data crosses a local,
-unencrypted WebSocket. There is no remote listener or HTTP tool endpoint.
+**Agent access → Use browser agent** separately shares the current DevTools
+panel's investigation with a debugger that can access its extension frame.
+**Turn agent access off** removes the panel API, invalidates pending
+approvals and pauses agent Scenarios. Closing the panel ends its session.
+Neither action changes website grants.
 
-Authentication and read-only enforcement remain protocol capabilities for
-future controls; the current panel does not offer them. The current connection
-uses port `24817` with authentication off and inspection plus Local Injection.
+Both routes allow inspection and Local Injection. Application listeners
+can trigger actions. An agent can prepare Server Injection. A person must
+review the exact Client Message, target and send arguments in the toolbar
+popup for a website session or in the panel for a shared investigation.
+Approval allows one send. Revoking access cannot undo a completed action.
 
-The same npm-distributed Node companion runs on Windows, macOS and Linux.
-It creates no native-host registration, launcher, persistent credential file or
-OS service. Removing its MCP entry disables the agent-side connection; npm's
-package cache contains code, not Evidence. Native transport has been removed.
+An agent can request retained Evidence, runtime Scope, diagnostics and
+Draft or Scenario outcomes. Requested data may reach its model provider
+under that provider's policies. Workbench tool results omit raw transport
+text and URL queries and fragments from the inspected-page descriptor.
+They redact Client Message bodies, outcome text and recognized credential
+fields, including those in parseable JSON. Other field values, identifiers,
+diagnostics and URL paths can still contain sensitive data.
 
-One companion supports Chrome and Firefox panels simultaneously, including
-multiple Firefox profiles. To verify Firefox extension connections, it reads
-the profile registry and the approved add-on's UUID mapping in local Firefox
-`prefs.js` files. It never executes preferences as code or transmits them.
-The approved add-on ID is `lightstreamer-workbench@imom39a`.
-Other add-on origins and ordinary website origins cannot join as Workbench
-panels. This check does not change the local-process trust boundary above.
+**Earlier builds.** In versions that use a local service, the panel can
+connect automatically. Any local process that can
+reach its unauthenticated service can use the connected panel. Turn Agent
+access off in each panel and stop the service in your agent app to prevent
+sharing. The browser-only build does not start or remove older services.
+
+### Temporary history and exports
 
 Version 2 stores current Panel Session Evidence in one temporary Event History. IndexedDB can retain 100,000 Evidence records or 256 MiB. The memory fallback can retain 25,000 records or 128 MiB. Reaching either limit removes the oldest accepted prefix while later valid Capture continues. This Retention Advance is not an Evidence Gap. A candidate that cannot enter any canonical segment creates an explicit Evidence Gap; later valid activity remains eligible. After bounded IndexedDB journal retries fail, Workbench continues in bounded memory for the rest of the Panel Session and reports the storage change and failure reason. The memory fallback reduces History Capacity. The storage change itself does not create an Evidence Gap or reduce Coverage.
 
@@ -148,21 +139,23 @@ In the repository candidate, Server Injection is an explicit inspected-page netw
 
 ## Permissions
 
-Workbench requests page access to observe the official Lightstreamer Web Client before the application creates clients or Subscriptions. Workbench uses this access for developer-controlled inspection in browser developer tools.
+Workbench requests page access to observe the official Lightstreamer Web Client before the application creates clients or Subscriptions. Workbench uses this access for developer-controlled inspection in DevTools and in authorized agent sessions.
 
-The analytics candidate adds the `storage` permission for the usage preference and random identifier, and host access to `https://www.google-analytics.com/*` for event submission. Analytics is not added to content scripts or the inspected page. It does not require browser history or account access.
+Workbench uses the `storage` permission for the usage preference and random identifier, and host access to `https://www.google-analytics.com/*` for event submission. Analytics is not added to content scripts or the inspected page. It does not require browser history or account access.
 
-Agent access uses a local loopback WebSocket. Firefox's native data-consent
-prompt covers required sharing of website content and browsing activity, plus
-personal information, health, financial, authentication, communication and
-location information that arbitrary inspected application fields can contain.
-Recognized credential redaction cannot guarantee these categories are absent.
-Accepting installation consent enables the default MCP sharing path; use
-Workbench's Agent access control to turn it off in a Panel Session. Optional
-technical-and-interaction consent controls analytics separately.
-The extension no longer requests `nativeMessaging`. The companion accepts
-the configured Chrome origin, verified Firefox origins and local agents;
-authentication is off. Setup does not expose a remote debugging port.
+Website permissions also use `storage`. Workbench uses `activeTab` and
+`scripting` to invoke its page bridge in the reviewed tab for an approved
+Client Message. In Chrome, opening the toolbar popup can also restore the
+packaged page and isolated scripts in the active document if the bridge is
+missing or stale. This repair does not grant agent access or start a session.
+Neither operation adds permanent host permissions. The browser agent
+interface does not open a network listener.
+
+Firefox's required installation consent covers sharing website content,
+browsing activity and the sensitive application data described above with
+an agent and potentially its model provider. In the browser-only build,
+accepting installation consent leaves website and panel access off.
+Optional technical-and-interaction consent controls analytics separately.
 
 Document each permission change in the pull request and release notes. Chrome Web Store review includes extension permissions.
 

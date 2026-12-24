@@ -145,7 +145,7 @@ export function createBrowserFailureDiagnostics({ outputDir, rootDir = process.c
               tracing = false;
               // Keep the existing ZIP writer's CLI entry guard outside esbuild's
               // browser-spec bundle; runtime import preserves its module URL.
-              const { writeDeterministicZip } = await import(pathToFileURL(join(rootDir, "scripts/package-mcp-release.mjs")).href);
+              const { writeDeterministicZip } = await import(pathToFileURL(join(rootDir, "scripts/package-release.mjs")).href);
               await sanitizeTrace(await readFile(rawPath), join(directory, "trace.zip"), sanitize, writeDeterministicZip);
             } finally { await rm(temporary, { recursive: true, force: true }); }
           });
@@ -194,7 +194,7 @@ function redactText(value, secrets) {
 
 // No DOM snapshots, network bodies, source files, cookies or storage are exported.
 // Playwright still records console arguments with snapshots disabled, so sanitize
-// the trace itself, not just the companion JSON log. Keep its format/viewer intact.
+// the trace itself, not just the associated JSON log. Keep its format/viewer intact.
 async function sanitizeTrace(archive, output, sanitize, writeZip) {
   const entries = [];
   const end = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));

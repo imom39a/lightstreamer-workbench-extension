@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -11,14 +11,14 @@ import { createPreflightPlan, evaluatePreflightGate } from "./preflight.mjs";
 test("a copied documentation asset receives the existing public-site checks", () => {
   const plan = createPreflightPlan(["docs/assets/app-agent-access.png"]);
   assert.deepEqual(plan.groups, {
-    docs: true, site: true, runtime: false, companion: false, panel: false, fixture: false
+    docs: true, site: true, runtime: false, panel: false, fixture: false
   });
   assert.deepEqual(plan.checks.map(check => check.id), ["docs", "site"]);
   assert.deepEqual(plan.checks[1].args, ["run", "test:site"]);
 });
 
 test("public site sources, policy and browser checks select site without extension jobs", () => {
-  for (const path of ["site/content/releases.md", "PRIVACY.md", "SECURITY.md", "tests/site/public-site.spec.ts", "scripts/check-site.mjs", "playwright.site.config.ts"]) {
+  for (const path of ["docs/browser-agent.md", "docs/agent-reads.md", "site/content/releases.md", "PRIVACY.md", "SECURITY.md", "tests/site/public-site.spec.ts", "scripts/check-site.mjs", "playwright.site.config.ts"]) {
     const plan = createPreflightPlan([path]);
     assert.equal(plan.groups.site, true, path);
     assert.equal(plan.groups.runtime, false, path);
@@ -30,12 +30,12 @@ test("ordinary Markdown guidance uses documentation validation", () => {
   assert.deepEqual(createPreflightPlan(["AGENTS.md"]).checks.map(check => check.id), ["docs"]);
 });
 
-test("runtime and packaged companion changes require both browser integration boundaries", () => {
-  for (const path of ["src/injected/lightstreamer-instrumentation.ts", "public/manifest.json", "agent/README.md", ".agents/skills/lightstreamer-workbench/SKILL.md", "tests/agent-runtime.test.ts", "scripts/test-firefox.mjs"]) {
+test("runtime and browser skill changes require both browser integration boundaries", () => {
+  for (const path of ["src/injected/lightstreamer-instrumentation.ts", "public/manifest.json", ".agents/skills/lightstreamer-workbench/SKILL.md", "tests/agent-runtime.test.ts", "scripts/test-firefox.mjs"]) {
     const plan = createPreflightPlan([path]);
-    assert.deepEqual(plan.groups, { docs: true, site: false, runtime: true, companion: true, panel: true, fixture: true }, path);
+    assert.deepEqual(plan.groups, { docs: true, site: false, runtime: true, panel: true, fixture: true }, path);
     const commands = plan.checks.map(check => check.args[1]);
-    for (const required of ["lint", "typecheck", "typecheck:scripts", "test:release", "build", "build:firefox", "release:zip", "release:package:firefox", "agent:test:package", "agent:test:extension", "test:ui", "agent:test:browser", "test:firefox"]) {
+    for (const required of ["lint", "typecheck", "typecheck:scripts", "test:release", "build", "build:firefox", "release:zip", "release:package:firefox", "agent:test:chrome-site", "agent:test:firefox-site", "agent:test:extension", "test:ui", "agent:test:browser", "test:firefox"]) {
       assert(commands.includes(required), `${path} requires ${required}`);
     }
   }
@@ -60,10 +60,10 @@ test("the supported CLI compares both rename sides and deleted paths without she
     git(["config", "user.name", "Preflight fixture"]);
     git(["config", "user.email", "fixture@example.invalid"]);
     await mkdir(join(root, "site"));
-    await mkdir(join(root, "agent"));
+    await mkdir(join(root, "src"));
     await mkdir(join(root, "docs/assets"), { recursive: true });
     const oldPath = "site/guide $() and `literal`.md";
-    const newPath = "agent/guide $() and `literal`.md";
+    const newPath = "src/guide $() and `literal`.md";
     await writeFile(join(root, oldPath), "# Fixture\nunchanged rename body\n");
     await writeFile(join(root, "docs/assets/deleted.png"), "fixture image");
     git(["add", "."]);
@@ -79,7 +79,7 @@ test("the supported CLI compares both rename sides and deleted paths without she
     const plan = JSON.parse(result.stdout);
     assert.deepEqual(plan.paths, [newPath, "docs/assets/deleted.png", oldPath].sort());
     assert.equal(plan.groups.site, true);
-    assert.equal(plan.groups.companion, true);
+    assert.equal(plan.groups.runtime, true);
     assert.deepEqual(plan.source, { base, head });
     const eventFile = join(root, "push.json");
     await writeFile(eventFile, JSON.stringify({ before: base, after: head }));
@@ -97,7 +97,7 @@ test("the supported CLI compares both rename sides and deleted paths without she
 
 test("aggregate succeeds for intentional skips but requires every selected job to succeed", () => {
   const site = createPreflightPlan(["site/content/releases.md"]);
-  assert.equal(evaluatePreflightGate(site, { plan: { result: "success" }, package: { result: "skipped" }, portable: { result: "skipped" }, firefox: { result: "skipped" }, "release-bundle": { result: "skipped" }, checks: { result: "success" } }, "companion").ok, true);
+  assert.equal(evaluatePreflightGate(site, { plan: { result: "success" }, package: { result: "skipped" }, chrome: { result: "skipped" }, firefox: { result: "skipped" }, "release-bundle": { result: "skipped" }, checks: { result: "success" } }, "extension").ok, true);
   const full = createPreflightPlan([], { release: true });
   const results = { plan: { result: "success" }, "fixture-runner": { result: "success" }, "local-injection-browser": { result: "success" } };
   assert.equal(evaluatePreflightGate(full, results, "fixture").ok, true);
@@ -115,7 +115,7 @@ test("aggregate cannot approve missing plans or failed planning", () => {
   assert.equal(evaluatePreflightGate(null, { plan: { result: "success" } }, "panel").ok, false);
   assert.equal(evaluatePreflightGate({ ...plan, groups: {} }, { plan: { result: "success" } }, "panel").ok, false);
   const untruthful = { ...plan, groups: Object.fromEntries(Object.keys(plan.groups).map(key => [key, false])) };
-  assert.equal(evaluatePreflightGate(untruthful, { plan: { result: "success" } }, "companion").ok, false);
+  assert.equal(evaluatePreflightGate(untruthful, { plan: { result: "success" } }, "extension").ok, false);
 });
 
 test("manual CI selection requests the full matrix and emits machine-readable job outputs", async () => {
@@ -131,7 +131,7 @@ test("manual CI selection requests the full matrix and emits machine-readable jo
     assert(Object.values(plan.groups).every(Boolean));
     const text = await readFile(output, "utf8");
     assert.match(text, /^plan=\{/);
-    assert.match(text, /\ncompanion=true\n/);
+    assert.match(text, /\nruntime=true\n/);
     assert.match(text, /\nsite=true\n/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

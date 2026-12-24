@@ -2,8 +2,7 @@
 
 Use this workflow when the question depends on a sequence of Lightstreamer
 updates or when an ordered Scenario is a useful reproduction. First check
-`get_status.capabilities`; tool availability follows the connected panel's
-matching extension and companion build.
+`get_status.capabilities` for the tools available in this session.
 For unfamiliar data sources and choosing queries from a user question, start
 with [query-planning.md](query-planning.md).
 
@@ -46,7 +45,7 @@ and omitting `at` on the first call. Check `discoveries.key.state` and
 with that cursor inside `discover[0]`. The top-level cursor pages records.
 Prefer the summary for large or filtered breakdowns.
 
-All default compact results have an 8192-byte serialized MCP result budget,
+All default compact results have an 8192-byte serialized result budget,
 including compatibility text and structured data. `maxBytes` explicitly chooses
 4096–65536 bytes. A page can contain fewer records than its `limit` to fit.
 Read any omissions rather than treating omitted values as null or absent.
@@ -180,14 +179,12 @@ Handle the returned status explicitly:
 | `TARGET_CHANGED` | The page epoch changed; rediscover the target and start from its current page epoch. |
 | `QUERY_FAILED` | The query did not complete; inspect the failure and retry only as a new read. |
 
-Companion or Panel-link loss is an MCP tool error, not a wait status. While the
-MCP transport remains available, it returns `isError: true` with
-`structuredContent.error.code: "COMPANION_UNAVAILABLE"` and
-`automaticRetry: false`. If the MCP process or stdio transport also closes, the
-client may only receive a transport failure; treat that as unavailable, not as
-proof of non-delivery. For an interrupted mutation, reconnect, rediscover the
-exact Panel Session and inspect the existing `requestId` receipt when available.
-Its outcome may remain unknown; never automatically retry it with a new id.
+If a browser connection drops, a tool may return `isError: true` and
+`structuredContent.error` or the debugger may lose the reply entirely.
+Neither establishes non-delivery. For an interrupted mutation rediscover
+the exact session. Check the original `requestId` receipt if available.
+A fresh session cannot recover the outcome. Never automatically retry the
+operation under a new ID.
 
 Never interpret a timeout, a bounded sample, or incomplete history as proof of
 absence. A `MATCHED` Workbench result still does not prove that the application
@@ -235,11 +232,10 @@ Panel Session has four wait slots. On `REQUEST_CAPACITY`, finish or cancel an
 existing wait before starting another. Never recover a lost mutation reply by
 executing under a new request ID.
 
-## Availability in current releases
+## Availability
 
-Use compatible extension and companion builds for this workflow; confirm the
-available names with `get_status.capabilities`. Installing the npm companion
-does not update the Chrome extension. If the loaded extension lacks a needed
-tool, use a matching extension build before proceeding. The combined npm setup
-offers the skill bundled with that companion release. Refresh the skill in the
-same setup/update flow and restart MCP to load new tool descriptions.
+Use `await globalThis.lightstreamerWorkbench.listTools()` in the verified
+browser context to read live schemas. Confirm operations with
+`get_status.capabilities`. If a required tool is missing, report that limit.
+Refresh the skill and its references together from the trusted revision
+matching the extension.

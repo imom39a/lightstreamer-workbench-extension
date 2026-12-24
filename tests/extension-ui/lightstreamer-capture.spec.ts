@@ -901,6 +901,13 @@ async function runOfficialClientServerInjectionRecipeJourney(
       .find((row) => row.textContent?.includes("beta") && row.getAttribute("data-evidence-source") === "SERVER")`,
     "the beta snapshot Evidence"
   );
+  await waitForCondition(
+    panelCdp,
+    `[...document.querySelectorAll("button")].some(
+      (button) => button.textContent?.trim() === "Author Client Message" && !button.disabled
+    )`,
+    "the live official client Session to offer authored Server Injection"
+  );
   await pressVisiblePanelButton(panelCdp, "Author Client Message");
   await waitForCondition(
     panelCdp,

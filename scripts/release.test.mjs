@@ -5,28 +5,25 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
-import { createReleaseBundle, extractReleaseBundle, readFrozenRelease, writeDeterministicZip } from "./package-mcp-release.mjs";
+import { createReleaseBundle, extractReleaseBundle, readFrozenRelease, writeDeterministicZip } from "./package-release.mjs";
 import { findReceiptRecovery, findRunRecovery, makeReleaseVerification } from "./release.mjs";
 
 const sourceSha = "c".repeat(40);
 const source = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-const agent = JSON.parse(await readFile(new URL("../agent/package.json", import.meta.url), "utf8"));
 
-test("one candidate bundle freezes matching Chrome, Firefox, reviewer source and exact npm bytes", async () => {
+test("one candidate bundle freezes matching Chrome, Firefox, and reviewer source", async () => {
   const directory = await mkdtemp(join(tmpdir(), "workbench-frozen-release-"));
   try {
     const names = await inputs(directory);
     const result = await createReleaseBundle({ releaseDir: directory, sourceSha,
-      publicationIntent: {chrome:false,firefox:false,npm:false}, analytics: "verification" });
-    assert.equal(result.manifest.format, "lightstreamer-workbench-mcp-release-v2");
+      publicationIntent: {chrome:false,firefox:false}, analytics: "verification" });
+    assert.equal(result.manifest.format, "lightstreamer-workbench-release-v3");
     assert.equal(result.manifest.extension.version, source.version);
     assert.equal(result.manifest.firefox.version, source.version);
     assert.equal(result.manifest.firefox.id, "lightstreamer-workbench@imom39a");
     assert.equal(result.manifest.firefoxSource.file, `extension/${names.firefoxSource}`);
-    assert.equal(result.manifest.mcp.version, agent.version);
-    assert.deepEqual(result.manifest.publicationIntent, {chrome:false,firefox:false,npm:false});
-    for (const [key, filename] of [["extension",names.chrome],["firefox",names.firefox],["firefoxSource",names.firefoxSource],["mcp",names.npm]]) {
+    assert.deepEqual(result.manifest.publicationIntent, {chrome:false,firefox:false});
+    for (const [key, filename] of [["extension",names.chrome],["firefox",names.firefox],["firefoxSource",names.firefoxSource]]) {
       const bytes = await readFile(join(directory, filename));
       assert.equal(result.manifest[key].size, bytes.length);
       assert.equal(result.manifest[key].sha256, digest(bytes));
@@ -39,12 +36,12 @@ test("synthetic analytics configuration cannot be relabeled as a publishable sto
   const directory=await mkdtemp(join(tmpdir(),"workbench-synthetic-release-"));
   try {
     await inputs(directory);
-    await assert.rejects(createReleaseBundle({releaseDir:directory,sourceSha,analytics:"production",publicationIntent:{chrome:true,firefox:true,npm:false}}),/synthetic|analytics configuration/i);
+    await assert.rejects(createReleaseBundle({releaseDir:directory,sourceSha,analytics:"production",publicationIntent:{chrome:true,firefox:true}}),/synthetic|analytics configuration/i);
   } finally { await rm(directory,{recursive:true,force:true}); }
 });
 
 test("publication evidence binds full gates to the frozen manifest and cannot turn skipped or failed work into success", () => {
-  const required={plan:"success",package:"success",checks:"success",portable:"success",firefox:"success",fixture:"success",panel:"success",site:"success","release-bundle":"success"};
+  const required={plan:"success",package:"success",checks:"success",chrome:"success",firefox:"success",fixture:"success",panel:"success",site:"success","release-bundle":"success"};
   const release={manifest:{source:{commit:sourceSha}},manifestSha256:"f".repeat(64)};
   const verified=makeReleaseVerification({release,sourceSha,runId:"42",results:required});
   assert.equal(verified.passed,true);
@@ -57,7 +54,7 @@ test("publication evidence binds full gates to the frozen manifest and cannot tu
 });
 
 test("full release verification fails when downloadable bundle retention fails, skips, cancels or is missing", () => {
-  const required={plan:"success",package:"success",checks:"success",portable:"success",firefox:"success",fixture:"success",panel:"success",site:"success"};
+  const required={plan:"success",package:"success",checks:"success",chrome:"success",firefox:"success",fixture:"success",panel:"success",site:"success"};
   const release={manifest:{source:{commit:sourceSha}},manifestSha256:"f".repeat(64)};
   for (const state of ["failure","skipped","cancelled",undefined]) {
     const results=Object.fromEntries(Object.entries(required).map(([job,result])=>[job,{result}]));
@@ -81,7 +78,7 @@ test("the release CLI requires Firefox metadata to be a committed file in the ap
   const directory=await realpath(await mkdtemp(join(tmpdir(),"workbench-release-metadata-"))),checkout=join(directory,"checkout");
   try {
     await mkdir(join(checkout,"scripts"),{recursive:true});
-    for(const filename of ["release.mjs","release-gates.mjs","package-mcp-release.mjs"]) await copyFile(new URL(filename,import.meta.url),join(checkout,"scripts",filename));
+    for(const filename of ["release.mjs","release-gates.mjs","package-release.mjs"]) await copyFile(new URL(filename,import.meta.url),join(checkout,"scripts",filename));
     const git=(...args)=>execFileSync("git",args,{cwd:checkout,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
     git("init");git("add","scripts");git("-c","user.name=Release test","-c","user.email=release-test@example.invalid","commit","-m","Isolated release CLI fixture");
     const head=git("rev-parse","HEAD"),notes=JSON.stringify({version:{release_notes:{"en-US":"Synthetic release"},approval_notes:"Synthetic review"}});
@@ -136,7 +133,6 @@ test("restoring a frozen candidate retains exact inputs and refuses modified byt
     const restored = await readFrozenRelease({manifestPath,expectedSource:sourceSha});
     assert.deepEqual(restored.artifacts.firefox.bytes, await readFile(join(directory,names.firefox)));
     assert.deepEqual(restored.artifacts.firefoxSource.bytes, await readFile(join(directory,names.firefoxSource)));
-    assert.deepEqual(restored.artifacts.npm.bytes, await readFile(join(directory,names.npm)));
     assert.equal(restored.manifestSha256,digest(await readFile(manifestPath)));
     assert.equal(restored.firefoxMetadata.version.approval_notes,"Synthetic reviewer notes");
     await assert.rejects(readFrozenRelease({manifestPath,expectedSource:"d".repeat(40)}),/source/);
@@ -150,7 +146,6 @@ async function inputs(directory) {
     chrome: `${source.name}-v${source.version}.zip`,
     firefox: `${source.name}-firefox-v${source.version}.zip`,
     firefoxSource: `${source.name}-firefox-source-v${source.version}.zip`,
-    npm: `${agent.name}-${agent.version}.tgz`
   };
   await writeDeterministicZip([{name:"manifest.json",bytes:Buffer.from(JSON.stringify({manifest_version:3,version:source.version}))}],join(directory,names.chrome));
   await writeDeterministicZip([{name:"manifest.json",bytes:Buffer.from(JSON.stringify({manifest_version:3,version:source.version,browser_specific_settings:{gecko:{id:"lightstreamer-workbench@imom39a"}},incognito:"not_allowed",background:{scripts:["extension/background.js"]}}))}],join(directory,names.firefox));
@@ -160,14 +155,7 @@ async function inputs(directory) {
     {name:"package.json",bytes:Buffer.from(JSON.stringify(source))},
     {name:"public/manifest.json",bytes:Buffer.from(JSON.stringify({manifest_version:3,version:source.version}))}
   ],join(directory,names.firefoxSource));
-  await writeFile(join(directory,names.npm),tgz({name:agent.name,version:agent.version,gitHead:sourceSha}));
-  await writeFile(join(directory,"agent-release.json"),JSON.stringify({name:agent.name,version:agent.version,filename:names.npm,sha:sourceSha,publish:false}));
   await writeFile(join(directory,"firefox-submission.json"),JSON.stringify({version:{release_notes:{"en-US":"Synthetic release"},approval_notes:"Synthetic reviewer notes"}}));
   return names;
 }
 function digest(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
-function tgz(metadata) {
-  const bytes=Buffer.from(JSON.stringify(metadata)),header=Buffer.alloc(512),padded=Buffer.alloc(Math.ceil(bytes.length/512)*512);
-  header.write("package/package.json");header.write(`${bytes.length.toString(8).padStart(11,"0")}\0`,124,"ascii");bytes.copy(padded);
-  return gzipSync(Buffer.concat([header,padded,Buffer.alloc(1024)]));
-}

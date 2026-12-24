@@ -28,7 +28,7 @@ Ticket 22 covers the combined integration, maximum-history and UI proof.
 
 ## How agents use the improved interface
 
-The complete call contract and examples are in [agent/READS.md](../../agent/READS.md). A typical investigation is:
+The complete call contract and examples are in [agent/READS.md](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/agent/READS.md). A typical investigation is:
 
 1. Discover the exact Panel Session, page epoch and Scope. Inspect the advertised Injection capability before constructing a candidate.
 2. Read a narrow Scope with explicit fields, typed predicates and a frozen read point. Continue with its opaque cursor. Use a sequence window for a known experiment interval.

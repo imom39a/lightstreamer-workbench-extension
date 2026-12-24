@@ -40,7 +40,7 @@ async function createService(history: EventHistory) {
   return call;
 }
 
-describe("MCP Evidence query storage parity", () => {
+describe("agent Evidence query storage parity", () => {
   it("returns matching discovery, typed filtered pages and stable cursor continuation from memory and IndexedDB", async () => {
     Object.assign(globalThis, { indexedDB: new IDBFactory(), IDBKeyRange });
     const panelSessionId = `agent-query-parity-${Date.now()}`;

@@ -85,8 +85,8 @@ test("desktop home is a documentation overview with real task routes", async ({ 
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/developer-guide/"]')).toContainText("Inspect activity");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/local-injection/"]')).toContainText("Test an Item Update");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/server-injection/"]')).toContainText("Send a Client Message");
-  await expect(main.getByRole("heading", { name: "Connect an MCP agent" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "MCP setup guide" })).toHaveAttribute("href", "/lightstreamer-workbench-extension/docs/agent-access/");
+  await expect(main.getByRole("heading", { name: "Connect a browser agent" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "browser agent guide" })).toHaveAttribute("href", "/lightstreamer-workbench-extension/docs/agent-access/");
   await expect(main).toContainText("Requested Evidence may reach your model provider");
   await expect(main).not.toContainText("Debug Lightstreamer in Chrome DevTools.");
   await expect(page.getByRole("navigation", { name: "Guides" })).toBeVisible();
@@ -133,21 +133,30 @@ test("documentation directory links to all task procedures", async ({ page }) =>
   await expectNoHorizontalOverflow(page);
 });
 
-test("Agent access gives one current cross-platform setup and a concise trust boundary", async ({ page }, testInfo) => {
+test("Agent access explains browser permissions, skill installation and human review", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("docs/agent-access/");
   await expect(page.getByRole("heading", { name: "Agent access" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Set up MCP" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "companion 0.1.7" })).toHaveAttribute("href", "https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.1.7");
-  await expect(page.locator("pre").nth(0)).toContainText("npx --yes lightstreamer-workbench-agent@0.1.8 setup");
-  await expect(page.locator("pre").nth(1)).toContainText("npx.cmd --yes lightstreamer-workbench-agent@0.1.8 setup");
-  await expect(page.getByRole("img", { name: /Workbench panel showing Agent access On/ })).toBeVisible();
-  await expect(page.getByText("skills/lightstreamer-workbench/SKILL.md")).toBeVisible();
   const article = page.locator(".article-content");
-  await expect(article).toContainText("Authentication is off");
+  await expect(article).toContainText("browser-only source build");
+  await expect(article).toContainText("Ordinary page controls cannot discover Workbench");
+  await expect(article).toContainText("kfpgbhfphbhkebglopimjhfnnmbifocf");
+  await expect(article).toContainText("lightstreamer-workbench@imom39a");
+  await expect(article).toContainText(".agents/skills/lightstreamer-workbench/SKILL.md");
+  await expect(article.getByRole("link", { name: "skill folder" })).toHaveAttribute("href", "https://github.com/imom39a/lightstreamer-workbench-extension/tree/main/.agents/skills/lightstreamer-workbench");
+  await expect(article).toContainText("Access starts off");
+  await expect(article).toContainText("Allow on this website");
+  await expect(article).toContainText("exactly one live match for the authorized tab and origin");
+  await expect(article).toContainText("without reloading the page");
+  await expect(article.getByRole("link", { name: "Basic Chat Demo" })).toHaveAttribute("href", "https://demos.lightstreamer.com/ChatDemo/");
+  await expect(article).toContainText("Do not use Send or Server Injection");
+  await expect(article).toContainText("Stop session");
+  await expect(article).toContainText("Revoke access");
+  await expect(article).toContainText("Use browser agent");
+  await expect(article.getByRole("img", { name: /Agent access Off.*Use browser agent/ })).toBeVisible();
+  await expect(article).toContainText("Approval permits one send");
   await expect(article).toContainText("Do not repeat an Injection with an unknown result");
-  await expect(article).toContainText("available from npm");
-  await expect(article).toContainText("starts the pinned npm companion");
+  await expect(article).not.toContainText(/mcp|npm|npx|companion|stdio|24817/i);
   expect((await article.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(750);
   await expectNoHorizontalOverflow(page);
   await expectNoSeriousAxeViolations(page, testInfo);

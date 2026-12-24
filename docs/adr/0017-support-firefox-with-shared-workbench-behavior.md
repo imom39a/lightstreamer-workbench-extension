@@ -4,10 +4,32 @@ status: accepted
 
 # Support Firefox with shared Workbench behavior and separate browser packages
 
-The first Firefox release will provide the approved Chrome product's functionality, including MCP, from shared Workbench source. Browser manifests and packages remain separate, and the first public Mozilla Add-ons submission is a guided manual step independent of Chrome Web Store submission; later automation can distribute both packages from one approved source version.
+Chrome and desktop Firefox share Workbench source and agent behavior.
+They have separate manifests and store packages with the same version.
+The initial Mozilla Add-ons submission was an independent manual step.
 
-One Panel Session continues to own temporary Evidence and Injection operations. One companion supports Chrome and Firefox concurrently while distinguishing permanent add-on identity, actual extension Origin, and inspected-tab identity, preserving exact-origin checks and existing Chrome compatibility. Firefox's own profile UUID mapping bootstraps the actual Origin as described in ADR 0016; the release gate exercises this with a real installed extension.
+Each Panel Session owns its temporary Evidence and Injection operations.
+Browser access stays in the profile that owns the inspected tab. Firefox
+uses its own extension background or a shared DevTools panel. The current
+[agent decision](0016-panel-owned-agent-access.md) supersedes the previous
+cross-browser connection through a local process.
 
-Firefox begins with regular desktop browsing on Windows, macOS, and Linux and a Firefox 140 minimum for built-in data consent. Usage analytics requires its optional Firefox grant and Workbench preference. MCP preserves automatic access after required installation consent and retains its off control; an audit determines the transmitted-data categories. This requires Firefox-specific amendments to [ADR 0015](0015-measure-extension-usage-with-a-closed-analytics-vocabulary.md) and [ADR 0016](0016-panel-owned-agent-access.md) before implementation.
+Firefox supports regular desktop browsing on Windows, macOS and Linux.
+Firefox 140 is the minimum for built-in data consent. Usage analytics
+requires its optional Firefox grant and the saved Workbench preference
+under [ADR 0015](0015-measure-extension-usage-with-a-closed-analytics-vocabulary.md).
+Installation consent never enables agent access automatically.
+
+## Original release decision
 
 This direction trades browser integration and separate store review for reuse of the generic Lightstreamer model and accepted runtime contracts. The user confirmed this plan on October 6, 2026. Publisher account readiness, permanent ID approval, and personal policy review are complete. The user called out the ready Chrome source and requested publication to both stores with the same version, after landing completed work on main. That approved source was committed and pushed as `637e20c`; both browser packages target version `2.0.9`. The [GitHub Project execution plan](https://github.com/users/imom39a/projects/2?pane=issue&itemId=263786391) records the dependency-ordered work.
+
+## Website authorization — December 19, 2026
+
+Desktop Firefox uses the same toolbar authorization, document binding and
+per-message review as Chrome. See [ADR 0016](0016-panel-owned-agent-access.md).
+The direct interface lives in Firefox's background view. Its profile UUID and
+the permanent add-on identity remain distinct. The two browsers keep their
+own origin permissions and session histories. Firefox's installation consent
+remains required and its optional analytics permission is unchanged. Neither
+permission automatically authorizes a website.

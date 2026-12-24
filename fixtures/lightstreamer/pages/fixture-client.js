@@ -193,7 +193,7 @@
       return;
     }
 
-    const client = new constructors.LightstreamerClient("http://localhost:8080", "LSEW_FIXTURE");
+    const client = new constructors.LightstreamerClient(window.location.origin, "LSEW_FIXTURE");
     const scenario = new URLSearchParams(window.location.search).get("scenario");
     const subscriptions =
       scenario === "issue-16"

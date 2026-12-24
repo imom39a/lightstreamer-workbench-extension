@@ -33,4 +33,4 @@ Checkpoints inspect Workbench data, such as Injection outcomes, committed Local 
 A failure, target change, or unknown delivery stops the Run. Do not repeat an Injection with an unknown result. Inspect its existing outcome first.
 
 For full Step, timing, and Checkpoint rules, see the [Scenario contract on GitHub](https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/adr/0012-run-local-injection-scenarios-as-immutable-single-target-plans.md).
-For automated tests, use [MCP setup]({{site}}docs/agent-access/).
+For automated tests, use [Agent access]({{site}}docs/agent-access/).

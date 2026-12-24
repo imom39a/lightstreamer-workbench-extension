@@ -47,6 +47,7 @@ const metadataAdapter = await readLocalText(
 );
 
 assert.match(html, /Lightstreamer Workbench Fixture/);
+assert.match(clientScript, /new constructors\.LightstreamerClient\(window\.location\.origin,/, "The client must use the active fixture port");
 assert.match(clientScript, /scenario\.snapshot-basic/);
 assert.match(clientScript, /scenario\.add-update-delete/);
 assert.match(clientScript, /issue-16/);

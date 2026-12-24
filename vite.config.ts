@@ -22,6 +22,7 @@ export default defineConfig({
       input: {
         "extension/background": resolve(sourceRoot, "extension/background.ts"),
         "extension/devtools": resolve(sourceRoot, "extension/devtools.ts"),
+        "extension/toolbar/index": resolve(sourceRoot, "extension/toolbar/index.html"),
         "extension/panel/index": resolve(sourceRoot, "extension/panel/index.html"),
         ...(process.env.LSEW_EXTENSION_BROWSER === "firefox" ? {
           "extension/analytics-consent/index": resolve(sourceRoot, "extension/analytics-consent/index.html")
@@ -38,7 +39,7 @@ export default defineConfig({
           if (id.includes("/src/core/evidence-filter-selection.")) return "evidence-filter-selection";
           if (id.includes("/src/core/evidence-filter-discovery.") || id.includes("/src/core/evidence-facets.") || id.includes("/src/core/evidence-filter-actions.")) return "filter-discovery";
           if (id.includes("/src/extension/panel/workbench-runtime.")) return "panel-runtime";
-          // Keep the MCP schemas and their compactor together in the existing
+          // Keep the agent schemas and their compactor together in the existing
           // local contract chunk, outside the guarded React panel chunk.
           if (id.includes("/src/agent/result-schemas.") || id.includes("/src/agent/schema-compaction.")) return "agent-result-contracts";
           // Keep optional browser-storage telemetry out of the guarded initial

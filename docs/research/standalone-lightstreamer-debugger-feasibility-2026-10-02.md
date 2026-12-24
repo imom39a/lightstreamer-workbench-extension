@@ -102,7 +102,7 @@ This study establishes documented building blocks, not measured product parity. 
 
 ## What the current repository can contribute
 
-The existing companion already distributes a Node 22.12+ executable through npm for Windows, macOS, and Linux. It exposes stdio MCP and automatically starts or connects to a loopback broker. It is a transport to Workbench, rather than a standalone collector: the router recognizes agent and panel peers and forwards commands to an exact `panelSessionId`. These facts come from the [companion package](../../agent/package.json), [CLI](../../src/agent/companion/cli.ts), [MCP server](../../src/agent/companion/mcp.ts), and [router](../../src/agent/companion/router.ts).
+The existing companion already distributes a Node 22.12+ executable through npm for Windows, macOS, and Linux. It exposes stdio MCP and automatically starts or connects to a loopback broker. It is a transport to Workbench, rather than a standalone collector: the router recognizes agent and panel peers and forwards commands to an exact `panelSessionId`. These facts come from the [companion package](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/agent/package.json), [CLI](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/src/agent/companion/cli.ts), [MCP server](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/src/agent/companion/mcp.ts), and [router](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/src/agent/companion/router.ts).
 
 Useful reuse boundaries are already present:
 

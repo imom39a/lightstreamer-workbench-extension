@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBrokerRouter, type BrokerPeer } from "../src/agent/companion/router";
-const peer = () => ({ send: vi.fn(), close: vi.fn() } satisfies BrokerPeer);
+import { createAgentRouter, type AgentPeer } from "../src/agent/router";
+const peer = () => ({ send: vi.fn(), close: vi.fn() } satisfies AgentPeer);
 afterEach(() => vi.useRealTimers());
 
 describe("agent request cancellation routing", () => {
   it("reserves capacity for other agents when one client fills its fair share", () => {
-    const router = createBrokerRouter(), panel = peer(), first = peer(), second = peer();
+    const router = createAgentRouter(), panel = peer(), first = peer(), second = peer();
     const p = router.join(panel, { role: "panel", protocolVersion: 1, panelSessionId: "panel", permission: "local" });
     const a = router.join(first, { role: "agent" }), b = router.join(second, { role: "agent" });
     for (let i = 0; i < 17; i++) a.receive({ id: `first-${i}`, name: "search_scope", agentConnectionId: "caller-forged", args: { panelSessionId: "panel", text: "item" } });
@@ -28,7 +28,7 @@ describe("agent request cancellation routing", () => {
   });
 
   it("reserves the bounded wait budget for more than one agent", () => {
-    const router = createBrokerRouter(), panel = peer(), first = peer(), second = peer();
+    const router = createAgentRouter(), panel = peer(), first = peer(), second = peer();
     router.join(panel, { role: "panel", protocolVersion: 1, panelSessionId: "panel", permission: "local" });
     const a = router.join(first, { role: "agent" }), b = router.join(second, { role: "agent" });
     const point = { interval: { id: "interval", ordinal: 1 }, committedEvidenceBoundary: null, retainedRange: null };
@@ -45,7 +45,7 @@ describe("agent request cancellation routing", () => {
   });
 
   it("admits status, receipt lookup, recovery and pause in bounded reserved headroom after ordinary saturation", () => {
-    const router = createBrokerRouter(), panel = peer(), agents = Array.from({ length: 4 }, () => peer());
+    const router = createAgentRouter(), panel = peer(), agents = Array.from({ length: 4 }, () => peer());
     router.join(panel, { role: "panel", protocolVersion: 1, panelSessionId: "panel", permission: "local" });
     const routes = agents.map(agent => router.join(agent, { role: "agent" }));
     for (let owner = 0; owner < agents.length; owner++) {
@@ -64,7 +64,7 @@ describe("agent request cancellation routing", () => {
   });
 
   it("only cancels the originating client's request and leaves other requests available", () => {
-    const router = createBrokerRouter(), panel = peer(), first = peer(), second = peer();
+    const router = createAgentRouter(), panel = peer(), first = peer(), second = peer();
     const p = router.join(panel, { role: "panel", protocolVersion: 1, panelSessionId: "panel", permission: "local" });
     const a = router.join(first, { role: "agent" }), b = router.join(second, { role: "agent" });
     a.receive({ id: "shared-id", name: "get_status", args: { panelSessionId: "panel" } });
@@ -80,8 +80,8 @@ describe("agent request cancellation routing", () => {
     expect(second.send).toHaveBeenLastCalledWith({ id: "read", result: { visible: true } });
     router.dispose();
   });
-  it("releases panel observation on agent disconnect and broker timeout", () => {
-    vi.useFakeTimers(); const router = createBrokerRouter(), panel = peer(), agent = peer();
+  it("releases panel observation on agent disconnect and router timeout", () => {
+    vi.useFakeTimers(); const router = createAgentRouter(), panel = peer(), agent = peer();
     router.join(panel, { role: "panel", protocolVersion: 1, panelSessionId: "panel", permission: "local" });
     const a = router.join(agent, { role: "agent" });
     a.receive({ id: "timeout", name: "get_status", args: { panelSessionId: "panel" } });

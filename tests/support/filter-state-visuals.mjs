@@ -10,7 +10,8 @@ export async function prepareFilterStateVisual(page, scene) {
   await page.setViewportSize({ width: scene.width, height: scene.height });
   await page.emulateMedia({ colorScheme: scene.theme, forcedColors: scene.forcedColors ? "active" : "none" });
   const scenario = scene.flow === "context" ? "filter-find" : scene.flow === "editor" ? "filter-high-cardinality" : "diagnostic-subscription-context";
-  await page.goto(`/?scenario=${scenario}&theme=${scene.theme}`);
+  // The filter screenshots exercise a session with browser access enabled.
+  await page.goto(`/?scenario=${scenario}&theme=${scene.theme}&agent=ready`);
   await page.locator('html[data-react-scene-ready="true"]').waitFor();
   if (scene.flow === "context") {
     await page.getByRole("button", { name: /^(Open|Focus|Restore) selected Context$/ }).click();

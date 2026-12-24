@@ -66,9 +66,9 @@ proof.each(["memory", "indexeddb", "volatile"] as const)("maximum retained-histo
         queryChecksMs: Date.now() - readStarted, firstProjectionReads: first.value.telemetry?.projectionReads, continuedProjectionReads: next.value.telemetry?.projectionReads,
         suffixProjectionReads: suffix.value.telemetry?.projectionReads, payloadHydrations: first.value.telemetry?.payloadHydrations,
         canonicalSnapshotBytes: new TextEncoder().encode(JSON.stringify(first.value)).byteLength,
-        serializedMcpResultBytes: agentToolResultBytes(publicPage), publicReturned: publicPage.evidence.length,
+        serializedAgentResultBytes: agentToolResultBytes(publicPage), publicReturned: publicPage.evidence.length,
         publicContinuationReturned: publicNext.evidence.length, serviceStorageCalls };
-      const output = resolve(process.cwd(), ".scratch/mcp-agent-audit/evidence");
+      const output = resolve(process.cwd(), ".scratch/agent-audit/evidence");
       await mkdir(output, { recursive: true });
       await writeFile(resolve(output, `maximum-history-${tier}.json`), JSON.stringify(measurements, null, 2));
       console.info(JSON.stringify(measurements));

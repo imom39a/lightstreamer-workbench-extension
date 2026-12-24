@@ -5,7 +5,7 @@ Thank you for helping improve Lightstreamer Workbench. This project is a Chrome 
 ## Ground Rules
 
 - Keep the core model Lightstreamer-native. Do not add app-specific business objects to core capture, normalization, or COMMAND state modules.
-- Preserve the captured-data privacy boundary. Captured Evidence stays local unless the user exports it or it is requested through the documented Agent access, enabled by default in open panels and revocable from the header. Requested agent data may reach the agent's model provider. Additional analytics, remote logging, account sign-in, or other off-device upload require an explicit design decision, policy update, and maintainer approval before implementation.
+- Preserve the captured-data privacy boundary. Captured Evidence stays local unless the user exports it or an authorized agent requests it. Agent access starts off. Users manage website grants from the extension icon and share individual DevTools panels from the panel header. Requested agent data may reach the agent's model provider. Additional analytics, remote logging, account sign-in, or other off-device upload require an explicit design decision, policy update, and maintainer approval before implementation.
 - Treat Local Injection as local delivery through a captured listener or captured WebSocket. Do not imply that either path injects data into the real Lightstreamer Server stream.
 - Respect the official distribution boundary. Source forks are allowed under the project license, but the official Chrome Web Store item is published by maintainers only.
 - Prefer focused pull requests with clear user impact and test coverage.
@@ -85,8 +85,8 @@ npm run preflight -- --release --dry-run
 
 The comparison includes both sides of renames and deleted paths. Site content,
 policies, and `docs/assets/` run the complete `test:site` check, including browser
-wording assertions. Other Markdown guidance runs `docs:check`; packaged companion
-guides and skills also require companion checks. Shared dependencies, configuration,
+wording assertions. Other Markdown guidance runs `docs:check`. Changes to the
+Workbench skill also run browser checks. Shared dependencies, configuration,
 and unknown executable inputs select every group. `--json` and `--dry-run` only
 describe selection. Commit the candidate changes first: `--head HEAD` checks the
 committed revision, while the selected commands execute in the current checkout.
@@ -102,7 +102,7 @@ the TypeScript suites in `npm test`.
 
 CI plans checks inside each verification workflow, so an irrelevant heavy job can
 skip without leaving the whole workflow pending. Required-check configuration should
-use these always-running results: **Companion verification result**, **Fixture
+use these always-running results: **Extension verification result**, **Fixture
 verification result**, **Panel verification result**, and **Public site verification
 result**. They reject selected jobs that fail, cancel, skip unexpectedly, or have no
 result. Existing heavy job names remain for diagnostics; migrate branch-protection
@@ -114,48 +114,52 @@ release verification. Reuse `npm run test:site` in a release job for the public 
 the Pages workflow also owns deployment permissions and is kept separate from that
 verification call. Manual verification always selects the full scope.
 
-Package for local Chrome loading:
+To create an optional Chrome package for distribution testing, run the packaging command.
 
 ```bash
 npm run release:package
 ```
 
-Then load the extension:
+### Load the extension locally
+
+From a trusted checkout, run `npm ci` once to install build dependencies.
+For Chrome, run `npm run build` and load the unpacked extension.
 
 1. Open `chrome://extensions`.
 2. Enable `Developer mode`.
 3. Select `Load unpacked`.
 4. Choose the generated `dist/` directory from this repository.
 5. Open a page that uses the official Lightstreamer Web Client.
-6. Open Chrome DevTools and select the `Lightstreamer Workbench` panel.
+6. For manual inspection, open Chrome DevTools and select the `Lightstreamer Workbench` panel. For an agent session, follow the [browser agent guide](docs/browser-agent.md#allow-a-website-once) with DevTools closed.
 
-If the target page created Lightstreamer clients before the extension was loaded, refresh the page with DevTools open so instrumentation can attach early.
+If a Workbench update interrupted an existing Chrome connection, [repair it from the toolbar](docs/browser-agent.md#recover-after-a-chrome-extension-update). For a first installation, check Coverage before deciding whether to reload to capture clients from startup.
 
 For Firefox, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox`,
 select **Load Temporary Add-on**, and choose `dist-firefox/manifest.json`. Open
-Firefox Developer Tools on the application tab and select Workbench. Temporary
-installation ends at browser restart; normal distribution requires Mozilla signing.
+the application after installation. Select Workbench in Firefox Developer
+Tools for manual inspection or use the [extension background](docs/browser-agent.md#connect-to-the-extension-background)
+for agent access. Temporary installation ends at browser restart. Normal distribution requires Mozilla signing.
 Run `npm run test:firefox` using the owned-profile procedure in
 [Firefox verification](docs/firefox-testing.md). Chrome and Firefox are built from
 shared source with separate generated manifests and the same extension version.
 
 ## Lightstreamer Fixture
 
-For a local, read-only [MCP performance and token audit](benchmarks/mcp-audit.md),
-install the optional tokenizer as described there and run `npm run benchmark:mcp`.
-The synthetic benchmark needs no browser, Docker, or live application.
+Run `npm run benchmark:agent` for the local, synthetic browser tool benchmark.
+See [agent reads](docs/agent-reads.md) for bounded queries and Evidence.
 
-For the agent interface, run `npm run agent:build` and `npm run agent:test:browser`.
-The latter adds real MCP stdio and installer-free loopback connection to the complete
-official-client browser proof. `npm run agent:test:extension` proves the portable
-connection through the loaded Chrome panel without Docker or Lightstreamer Server,
-in both default authentication-off and optional authenticated modes, and runs in
-the Windows/macOS/Linux CI matrix. Both commands test the installed npm tarball
-through the same loopback runtime; native transport has been removed. Tests never change user agent settings. See the
-[companion guide](agent/README.md) and [agent-access ADR](docs/adr/0016-panel-owned-agent-access.md).
-The current [unified npm companion verification record](docs/agents/unified-agent-mcp-evidence.md)
-lists the browser, accessibility and cross-platform package evidence, including
-the separate outstanding release gates.
+Run `npm run agent:test:extension` to check explicit panel access, retained
+Evidence and revocation in Chrome. Run `npm run agent:test:chrome-site` to
+check website authorization through the extension icon with DevTools closed.
+These checks use disposable profiles and need Chrome for Testing, without Docker.
+For desktop Firefox, follow [Firefox testing](docs/firefox-testing.md).
+
+`npm run agent:test:browser` runs the official-client proof, including Local
+Injection, Scenario delivery and a reviewed Client Message through the real
+panel and toolbar-authorized website sessions. With the fixture already running, `npm run agent:test:chrome-site -- --official`
+uses website authorization for the same application. Add `--idle` to the
+website proof to exercise background lifetime. See [browser agent setup](docs/browser-agent.md)
+and the [agent-access ADR](docs/adr/0016-panel-owned-agent-access.md).
 
 The fixture path requires a project-supported Node.js release (`20.19+` or `22.12+`), Docker Desktop/Engine, Maven on `PATH`, and Chrome for Testing or Chromium. Install the dedicated test browser once with the cross-platform Puppeteer installer:
 

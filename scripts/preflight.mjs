@@ -3,17 +3,17 @@ import { appendFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const groupNames = ["docs", "site", "runtime", "companion", "panel", "fixture"];
+const groupNames = ["docs", "site", "runtime", "panel", "fixture"];
 
 export function createPreflightPlan(paths, { release = false } = {}) {
   const groups = Object.fromEntries(groupNames.map(name => [name, release]));
   for (const path of paths) {
-    if (path.startsWith("agent/") || path.startsWith(".agents/skills/lightstreamer-workbench/")
+    if (path.startsWith(".agents/skills/lightstreamer-workbench/")
       || path.startsWith("src/") || path.startsWith("public/") || path.startsWith("tests/agent")
       || /^scripts\/(?:test-firefox|build-extension|build-content-scripts|extension-manifest|verify-extension-build|package-extension)\./.test(path)) {
       for (const name of groupNames.filter(name => name !== "site")) groups[name] = true;
     } else if (path.startsWith("docs/assets/") || path.startsWith("site/") || path.startsWith("tests/site/")
-      || ["PRIVACY.md", "SECURITY.md", "playwright.site.config.ts", "scripts/build-site.mjs", "scripts/check-site.mjs", "scripts/site-server.mjs"].includes(path)) {
+      || ["docs/browser-agent.md", "docs/agent-reads.md", "PRIVACY.md", "SECURITY.md", "playwright.site.config.ts", "scripts/build-site.mjs", "scripts/check-site.mjs", "scripts/site-server.mjs"].includes(path)) {
       groups.docs = true;
       groups.site = true;
     } else if (path.endsWith(".md")) groups.docs = true;
@@ -27,8 +27,7 @@ export function createPreflightPlan(paths, { release = false } = {}) {
     checks.push({ id: "chrome-package", args: ["run", "release:zip", "--", "--skip-typecheck", "--skip-tests", "--skip-build"] });
     checks.push({ id: "firefox-package", args: ["run", "release:package:firefox", "--", "--skip-typecheck", "--skip-tests", "--skip-build"] });
   }
-  if (groups.companion) for (const command of ["agent:build", "agent:test:package", "agent:test:extension"]) checks.push({ id: command, args: ["run", command] });
-  if (groups.panel) for (const command of ["test:ui", "test:ui:visual", "test:ui:extension"]) checks.push({ id: command, args: ["run", command] });
+  if (groups.panel) for (const command of ["test:ui", "test:ui:visual", "agent:test:extension", "agent:test:chrome-site", "agent:test:firefox-site"]) checks.push({ id: command, args: ["run", command] });
   if (groups.fixture) {
     checks.push({ id: "fixture-runner", args: ["run", "fixture:test:dry-run"] });
     checks.push({ id: "official-client", args: ["run", "agent:test:browser"] });
@@ -41,7 +40,7 @@ const requiredJobs = {
   fixture: { "fixture-runner": "fixture", "local-injection-browser": "fixture" },
   panel: { "panel-ui": "panel" },
   site: { build: "site" },
-  companion: { checks: "docs", package: "companion", portable: "companion", firefox: "companion", "release-bundle": "companion" }
+  extension: { checks: "docs", package: "runtime", chrome: "runtime", firefox: "runtime", "release-bundle": "runtime" }
 };
 
 export function evaluatePreflightGate(plan, results, workflow) {

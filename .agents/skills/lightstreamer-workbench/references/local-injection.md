@@ -76,10 +76,12 @@ relative delays. `pause` prevents the next dispatch, and `stop` ends scheduling.
 Neither rolls back an update already delivered. Query `get_scenario_trace` for
 per-Step outcomes and Evidence references.
 Continue with `nextOffset` when the returned Step/trace page is incomplete.
-Large document previews can be explicitly omitted; inspect the visible Draft or
-request a smaller page instead of assuming an omitted document has no fields.
+If a preview is omitted, use `recover_agent_document` with a larger supported
+budget. A shared panel can also show its own Draft. A new panel cannot
+display a website session's Draft. Stop if the full document is unavailable.
 
-Keep Workbench visible. Hiding it pauses scheduling. A changed listener set or an
+For a shared DevTools investigation, keep Workbench visible. Hiding it
+pauses scheduling. Website sessions do not require an open panel. A changed listener set or an
 interleaving Server Update can pause for drift: inspect the new Evidence before
 deliberately using `re-review`. Partial delivery, unknown delivery, unavailable
 Evidence and retired targets stop progress. Do not bypass these states through

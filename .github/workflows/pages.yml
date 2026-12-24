@@ -22,7 +22,6 @@ jobs:
       docs: ${{ steps.selection.outputs.docs }}
       site: ${{ steps.selection.outputs.site }}
       runtime: ${{ steps.selection.outputs.runtime }}
-      companion: ${{ steps.selection.outputs.companion }}
       panel: ${{ steps.selection.outputs.panel }}
       fixture: ${{ steps.selection.outputs.fixture }}
     steps:

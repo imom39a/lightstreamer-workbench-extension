@@ -46,16 +46,17 @@ https://imom39a.github.io/lightstreamer-workbench-extension/privacy/
 
 ## Detailed Description
 
-The description and reviewer instructions below are prepared for extension 2.0.11 with matching companion 0.1.8. The same product version is prepared separately for Firefox. Chrome and Firefox both publicly offered 2.0.10 on November 30, 2026. Current upload, submission, and public availability for 2.0.11 must be verified in each publisher dashboard; see RELEASE.md for source, hashes and receipts. Historical records below retain their original versions.
+This draft describes the browser-only source build. It does not describe
+a store submission. See [the release record](../RELEASE.md) for the submitted
+2.0.11 packages, permissions and review status. Historical checklists retain
+their original versions.
 
 ```text
-New in 2.0.11: more reliable Capture, Event History, and panel recovery. Permissions, data categories, and analytics are unchanged. Companion 0.1.8 supports Chrome and desktop Firefox through one local companion. Both extensions use the same product version.
-
 Lightstreamer Workbench adds a Chrome DevTools panel for applications that use the official Lightstreamer Web Client.
 
 It captures clients, Sessions, Subscriptions, listeners, Item Updates, snapshots, and COMMAND key lifecycles. The workspace has Runtime Scope, Ordered Evidence, and Context.
 
-Privacy: the store categories describe data Workbench can handle in the inspected application's payloads. Captured values can contain personal, health, financial, authentication, communication, or location information; every category need not occur in a given Panel Session. Workbench keeps temporary Evidence in the browser and excludes it from analytics. Requested MCP data can reach your configured model provider. Workbench does not request access to the browser's history database or device location.
+Privacy: the store categories describe data Workbench can handle in the inspected application's payloads. Captured values can contain personal, health, financial, authentication, communication, or location information; every category need not occur in a given Panel Session. Workbench keeps temporary Evidence in the browser and excludes it from analytics. Requested Evidence can reach your agent's model provider. Workbench does not request access to the browser's history database or device location.
 
 Key features:
 
@@ -71,8 +72,10 @@ Key features:
 - Create one protected Local Injection Draft from captured Evidence or from a live COMMAND Scope.
 - Edit raw JSON and validate the Draft. Captured Drafts compare Source and Draft by default, then inject directly from that preview.
 - Search captured updates for the exact Scenario target, select a batch, and add it explicitly. Review ordered Steps and Checkpoints in a queue with one focused editor. Scenarios retain immutable reviewed Runs, serial controls, and results for each Step.
-- Connect a local MCP companion to inspect a Panel Session's Scope, Evidence, diagnostics, and Local Injection Scenario results. Agents can profile and query streams, validate candidates, prepare Scenarios, and inspect Scenario traces. Agents can prepare Server Injection, but a person must approve the exact Client Message and send arguments in the panel before one send. Duplicate requests return the existing receipt, and Unknown outcomes are never retried automatically. Agents cannot clear Event History or evaluate arbitrary page code.
-- When a panel opens, Agent access is on by default with inspection and Local Injection available together. There is no read-only mode. The header shows On, Waiting, or Off and opens the access control under More actions → Agent access and setup. Authentication is off; any local process that can reach the companion can use the connected panel's grant. Run Chrome and the Node.js 22.12+ companion on the same computer.
+- Allow a trusted browser agent to inspect Evidence, query streams, validate candidates and use Local Injection and Scenarios. Agent access starts off. The agent needs existing debugging access to the isolated Workbench script or extension background.
+- From the toolbar, choose Allow on this website for one exact origin. This covers every regular tab with the same scheme, host and port in this profile until revoked. The agent starts a session on request. Stop session keeps permission. Revoke access removes it and ends all website sessions on that origin.
+- To share a separate DevTools investigation, choose Agent access → Use browser agent in that panel. The agent must be able to select the extension frame. Turn agent access off or close the panel to end sharing.
+- Review each agent-prepared Client Message and its send arguments in the toolbar popup or shared panel. Human approval permits one send. Local Injection can trigger application actions.
 - Deliver an Item Update to the exact live Subscription in the inspected page. Workbench reports delivered, failed, partial, unknown, and stale-target results.
 - Create a protected Server Injection Draft from captured Client Message Evidence, author one for an exact live client and Session, or start from an application-owned Message Recipe.
 - Review every LightstreamerClient.sendMessage argument, then send the Client Message once through the inspected application's normal client-to-server path.
@@ -81,7 +84,7 @@ Key features:
 - Keep one temporary Event History for each Panel Session. IndexedDB can keep 100,000 records or 256 MiB. The memory fallback can keep 25,000 records or 128 MiB.
 - Use the Committed Evidence Boundary to find the end of complete History. Retention removes the oldest accepted prefix while Capture continues and reports the Retention Advance. An Evidence Gap means captured activity could not be accepted into Event History.
 - A controlled Close tries to erase Event History. An abnormal stop can leave residual data until Chrome runs the extension again. A new Panel Session starts empty.
-- Configured production builds use usage analytics for fixed feature names, engagement time, coarse outcomes, and a random installation identifier. It is on by default and can be turned off in More actions → Help & resources → Usage analytics. Captured Evidence and typed text are excluded from analytics; separate Agent access can send requested Evidence to a local MCP client and its configured model provider.
+- Configured production builds use usage analytics for fixed feature names, engagement time, coarse outcomes, and a random installation identifier. It is on by default and can be turned off in More actions → Help & resources → Usage analytics. Analytics excludes captured Evidence and typed text.
 - No advertising, account sign-in, or maintainer-operated collection backend.
 - Help links open the project documentation, privacy policy, and support page.
 
@@ -90,8 +93,6 @@ Use this extension to inspect and test Lightstreamer behavior in Chrome DevTools
 
 ## Screenshot Upload Order
 
-Remove every legacy screenshot that shows the retired three-section interface before uploading this 2.0 set.
-
 1. `screenshots/01-workspace-context.png`
    - Caption: Select a Runtime Scope. Read events in order. Inspect the selected update Fields in Context.
 2. `screenshots/02-ordered-evidence-context.png`
@@ -99,7 +100,7 @@ Remove every legacy screenshot that shows the retired three-section interface be
 3. `screenshots/03-local-injection-editor.png`
    - Caption: Compare, edit, validate, and inject one protected Local Injection Draft from the same preview.
 4. `screenshots/04-agent-access.png`
-   - Caption: Connect a local MCP agent to inspect Evidence and prepare reviewed Local Injection Scenarios.
+   - Caption: Share a DevTools investigation with a trusted browser agent.
 5. `screenshots/05-server-injection.png`
    - Caption: Review the exact client, Session, and sendMessage arguments before one deliberate Client Message send.
 
@@ -125,55 +126,40 @@ store-listing/promo/marquee-promo-tile.png
 
 ## Release Notes Draft
 
-Version:
-
 ```text
-2.0.11
-```
-
-What's new:
-
-```text
-Reliability fixes for Capture, Event History, and the DevTools panel. Permissions, data categories, consent controls, and analytics defaults are unchanged.
-
-- Follows an application that replaces its subscription listener callback after adding the listener, so Capture and Local Injection reach the current callback.
-- Instruments only constructors shaped like the official Lightstreamer Web Client; unrelated page globals named Subscription or LightstreamerClient are left alone.
-- Lowers overhead on the inspected page while no Workbench panel is open; an opened panel still learns existing clients through sync.
-- Event History never commits a partial batch, and records an explicit Evidence Gap instead of silent retention if older history cannot be moved to memory.
-- The panel reconnects with capped backoff, and a stale reviewed Draft returns to Edit even while the panel is hidden.
-- Continues to support companion 0.1.8.
+A trusted browser agent can start a session on an authorized website while DevTools stays closed. Use the extension icon to grant or revoke access, stop Capture or review an agent-prepared Client Message. Each DevTools panel also offers a separate opt-in to share its existing investigation. Agent access starts off. This requires a compatible browser debugging connection.
 ```
 
 ## Privacy Practices Draft
 
 ```text
-The store data categories describe information present in captured application payloads, not a requirement that every Panel Session contain each type. Workbench processes these values for debugging without determining their business meaning. Sensitive application data is excluded from usage analytics; requested MCP Evidence can reach the configured model provider. Workbench does not request browser-history or device-location access.
+The store data categories describe information present in captured application payloads, not a requirement that every Panel Session contain each type. Workbench processes these values for debugging without determining their business meaning. Usage analytics excludes sensitive application data. Evidence requested by an agent can reach the configured model provider. Workbench does not request browser-history or device-location access.
 
-Lightstreamer Workbench processes inspected-page Lightstreamer event data in the browser extension context. Each Panel Session owns one temporary Event History. IndexedDB can keep 100,000 Evidence records or 256 MiB. The memory fallback can keep 25,000 records or 128 MiB. After bounded journal retries fail, Workbench continues in memory for the rest of the Panel Session and reports the storage change and failure reason. Workbench does not send captured Evidence to maintainers or an analytics service. Agent access separately sends requested Evidence to a local MCP client and may send it to that client's configured model provider. Client Message bodies remain redacted in agent results.
+Lightstreamer Workbench processes inspected-page Lightstreamer event data in the browser extension context. Each Panel Session owns one temporary Event History. IndexedDB can keep 100,000 Evidence records or 256 MiB. The memory fallback can keep 25,000 records or 128 MiB. After bounded journal retries fail, Workbench continues in memory for the rest of the Panel Session and reports the storage change and failure reason. Workbench does not send captured Evidence to maintainers or an analytics service. An agent may share requested Evidence with its model provider. Client Message bodies remain redacted in agent results.
 
 Complete History ends at the current History Interval's Committed Evidence Boundary. Retention removes the oldest accepted prefix while Capture continues and reports a Retention Advance, not an Evidence Gap. An Evidence Gap means captured activity could not be accepted into any canonical Event History segment. Clear makes an exact History Interval cut. A controlled Close tries to erase Event History. An abnormal stop can leave residual data until Chrome runs the extension again. A new Panel Session starts empty and does not load earlier Evidence. Capture, Coverage, History Capacity, and Live or Frozen are independent. The memory fallback does not reduce Coverage by itself.
 
-The analytics candidate sends fixed Workbench feature names, foreground engagement time, coarse outcomes, extension version, event time, and a random installation identifier to Google Analytics 4. Analytics is enabled by default in configured builds. More actions → Help & resources → Usage analytics provides a persistent off switch. Turning it off stops collection and removes the identifier and analytics session. Captured Evidence, payloads, inspected URLs, search text, clipboard/export content, and raw errors are excluded from analytics. Agent access is separate: it sends requested Evidence to the local MCP client and may send it to that client's configured model provider. Agent access is on by default for inspection and Local Injection; authentication is off. Any local process that can reach the companion may use a connected panel's grant. Workbench does not sell data, use analytics for advertising, require sign-in, or operate a maintainer collection server.
+The analytics candidate sends fixed Workbench feature names, foreground engagement time, coarse outcomes, extension version, event time, and a random installation identifier to Google Analytics 4. Analytics is enabled by default in configured builds. More actions → Help & resources → Usage analytics provides a persistent off switch. Turning it off stops collection and removes the identifier and analytics session. Captured Evidence, payloads, inspected URLs, search text, clipboard/export content, and raw errors are excluded from analytics. Website and panel agent access start off. A website grant saves an exact origin in this profile until revoked. The grant permits inspection and Local Injection in regular tabs on that origin. A panel grant lasts until turned off or the panel closes. Workbench does not sell data, use analytics for advertising, require sign-in, or operate a maintainer collection server.
 
-Workbench uses host and page access to observe the official Lightstreamer Web Client. It also uses this access for Local Injection in the inspected page. Local Injection does not contact the Lightstreamer Server. Workbench creates a JSON or offline HTML export only when the user requests it. Each export excludes credentials and creates a local download. Agent access uses a loopback connection on port 24817 and requires no additional Chrome permission. Access is enabled by default in an open panel, with authentication off. Any local process that can reach the companion can use the panel grant. Requested Evidence can reach the configured MCP client's model provider.
+Workbench uses host and page access to observe the official Lightstreamer Web Client. It also uses this access for Local Injection in the inspected page. Local Injection does not contact the Lightstreamer Server. Workbench creates a JSON or offline HTML export only when the user requests it. Each export excludes credentials and creates a local download. The extension opens no network listener. An agent's existing browser debugging privileges can be broader than its Workbench access.
 ```
 
 Privacy questionnaire note:
 
 ```text
-Retain the existing nine Chrome data categories for full inspection: personally identifiable information, health information, financial and payment information, authentication information, personal communications, location, web history, user activity, and website content. Arbitrary inspected application fields can contain sensitive categories; recognized credential redaction does not guarantee their absence. Explain that the sensitive categories describe captured application data, while inspected URLs support web-history disclosure and fixed feature events support user-activity disclosure. These are the project's existing disclosures for its current behavior; do not claim Google's general guidance explicitly requires every debugger to select all nine. Google requires disclosure of local processing as well as transmission. Describe the fixed product events, Google Analytics recipient, default-on behavior, and off switch. Captured Evidence, inspected URLs, and typed text are excluded from analytics. Agent access separately sends requested Evidence to the local MCP client and may reach its configured model provider; it is on by default with authentication off. Any local process able to reach the companion can use a connected panel's grant. Explain storage permission for analytics preferences/identity and Google's host access for Measurement Protocol. Keep the dashboard, listing, and policy consistent before publishing.
+Retain the existing nine Chrome data categories for full inspection: personally identifiable information, health information, financial and payment information, authentication information, personal communications, location, web history, user activity, and website content. Arbitrary inspected application fields can contain sensitive categories; recognized credential redaction does not guarantee their absence. Explain that the sensitive categories describe captured application data, while inspected URLs support web-history disclosure and fixed feature events support user-activity disclosure. These are the project's existing disclosures for its current behavior; do not claim Google's general guidance explicitly requires every debugger to select all nine. Google requires disclosure of local processing as well as transmission. Describe the fixed product events, Google Analytics recipient, default-on behavior, and off switch. Captured Evidence, inspected URLs, and typed text are excluded from analytics. Agent access is off by default. An authorized browser agent can request Evidence that may reach its model provider. Explain storage for website grants and analytics preferences, Google's host access for usage events, and activeTab and scripting for in-place connection repair and approved Client Messages. Keep the dashboard, listing, and policy consistent before publishing.
 ```
 
 Single purpose description:
 
 ```text
-Provide a Chrome DevTools panel that observes official Lightstreamer Web Client activity, reconstructs runtime and COMMAND Evidence, and lets developers test Item Updates locally or send reviewed Client Messages through the inspected client's current Session.
+Help developers debug applications through Chrome DevTools or an authorized browser agent. Workbench observes official Lightstreamer Web Client activity, reconstructs runtime and COMMAND Evidence, and lets developers test Item Updates locally or send reviewed Client Messages through the inspected client's current Session.
 ```
 
 Storage permission justification:
 
 ```text
-The storage permission keeps the user's usage-analytics preference and a random installation identifier. Turning analytics off removes the identifier and analytics session. It is not used for captured Lightstreamer Evidence; each Panel Session owns a temporary Event History in IndexedDB with a bounded memory fallback.
+The storage permission keeps authorized website origins until revoked. It also keeps the user's usage-analytics preference and a random installation identifier. Turning analytics off removes the identifier and analytics session. It is not used for captured Lightstreamer Evidence; each Panel Session owns a temporary Event History in IndexedDB with a bounded memory fallback.
 ```
 
 Host permission justification:
@@ -182,21 +168,30 @@ Host permission justification:
 Page access is required to run packaged instrumentation at document_start before the application creates Lightstreamer clients or Subscriptions. It observes the official Web Client, captures outbound Client Messages, and supports developer-requested Local Injection. https://www.google-analytics.com/* is used only by the packaged service worker to send fixed usage events while enabled. Captured Evidence, payloads, inspected URLs, search text, Drafts, and raw errors are excluded. No remote code is loaded.
 ```
 
+**activeTab and scripting permission justification**
+
+```text
+Opening the toolbar popup grants temporary activeTab access. In Chrome, if the active document has no working bridge, Workbench uses scripting to restore its packaged page and isolated scripts without reloading. This does not authorize a website or start Capture. After a person approves an exact Client Message, Workbench uses scripting to call its packaged page bridge in that tab for the reviewed send. Neither use adds permanent host permissions.
+```
+
 ## Reviewer Test Instructions
 
 ```text
-No account required. On a page using the official Lightstreamer Web Client, open DevTools > Lightstreamer Workbench. Select captured Evidence for Local Injection, or explicitly add updates to a Scenario queue. Server Injection reviews one Client Message before send. Agent access starts on. Test MCP with companion 0.1.8: https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.1.8. Setup: https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/.
+No account required. On a test page using the official Lightstreamer Web Client, open DevTools → Lightstreamer Workbench. Select Evidence for Local Injection. Check that Agent access starts off. Choose Use browser agent to share that panel with an authorized debugger. Turn agent access off to remove it.
 ```
 
-For Store MCP review, extract the configured candidate `release/lightstreamer-workbench-v2.0.9.zip` and load it unpacked; record its assigned extension ID. Generate setup from npm:
+For a separate website session, verify the installed ID in `chrome://extensions`.
+Use the [browser connection guide](../docs/browser-agent.md) to select the
+isolated Workbench script in the top frame of the intended application tab.
+Confirm that `list_authorized_tabs` returns no tabs before approval. Use the
+toolbar to allow the exact origin. Call `start_session` with the returned
+tab ID and origin, then `get_status` with the new `panelSessionId`. Check
+a bounded Evidence query. Test Server Injection only against an authorized
+test application. A person reviews and approves the exact Client Message in
+the toolbar popup before one send. Stop the session and confirm the website
+remains allowed. Revoke access and confirm the listing is empty.
 
-```sh
-npx --yes lightstreamer-workbench-agent@0.1.8 setup --extension-id YOUR_UNPACKED_EXTENSION_ID
-```
-
-Copy the printed MCP configuration into the test agent app and start its stdio server. The app starts the companion; no additional terminal or hosted server is needed. On Windows, use `npx.cmd`. The [matching public release](https://github.com/imom39a/lightstreamer-workbench-extension/releases/tag/agent-v0.1.8) includes a ready-built unpacked extension, the same tested companion tarball, source provenance, and SHA-256 checksums. Use both components from this release. Ask the agent to call `list_panel_sessions`, choose the reviewed tab, and call `get_status` before reading Evidence or testing Local Injection. Agent-prepared Server Injection must be reviewed and explicitly approved in the panel; approval alone does not send. Repeat execution with the same request ID retrieves the existing receipt.
-
-## Version 2.0.9 Release Checklist
+## Version 2.0.9 Release Checklist (historical)
 
 - [ ] Land the reviewed Chrome and Firefox support on `main` before Store packaging/submission.
 - [ ] Pass local unit, type, panel, loaded-extension, official-client/MCP, and Firefox native-consent gates; record independent UI review.
@@ -209,7 +204,7 @@ Copy the printed MCP configuration into the test agent app and start its stdio s
 - [ ] Complete the separate first manual AMO submission using `FIREFOX.md` and its reviewer instructions.
 - [ ] Record each Store's verified submission/review/publication status separately.
 
-## Version 2.0.8 Release Checklist
+## Version 2.0.8 Release Checklist (historical)
 
 - [x] Confirm published Store 2.0.7 and npm `latest` 0.1.6 before allocating new versions.
 - [x] Pass the complete local release package gate and inspect ZIP integrity, size, digest, and manifests.
@@ -290,7 +285,7 @@ The maintainer resumed publishing on September 30, 2026 and chose to keep the cu
 
 The maintainer explicitly authorized this release. The Chrome session currently requires the Mac to be unlocked; version 2.0.4 has not been uploaded or submitted. Detailed verification is recorded in [`key-json-stream-evidence.md`](../docs/agents/key-json-stream-evidence.md).
 
-## Version 2.0.5 Preparation Checklist
+## Version 2.0.5 Preparation Checklist (historical)
 
 - [x] Prepare the listing and privacy disclosures for the 2.0.5 repository candidate.
 - [x] Prepare the MCP reviewer steps using a local companion tarball and matching unpacked extension.
@@ -307,7 +302,7 @@ Version-pinned `npx` setup resumed with npm companion 0.1.4 on September 30, 202
 The 2.0.5 submission was canceled on September 29, 2026 while still pending review. Version 2.0.6 supersedes it with the MCP context-budget fixes; 2.0.4 remains the published version.
 
 
-## Version 2.0.6 Release Checklist
+## Version 2.0.6 Release Checklist (historical)
 
 - [x] Cancel the pending 2.0.5 Store submission after verifying 2.0.4 remains published.
 - [x] Build and verify the configured 2.0.6 Store ZIP and matching 0.1.3 companion.

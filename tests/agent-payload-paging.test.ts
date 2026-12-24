@@ -5,7 +5,7 @@ import { createInMemoryEventHistory } from "../src/core/event-history-authoritat
 import { createIndexedDbEventHistory } from "../src/core/event-history-indexeddb";
 import { createAgentService } from "../src/extension/panel/agent-service";
 import { createWorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
-import { appendEvents, waitFor } from "./support/mcp-efficiency";
+import { appendEvents, waitFor } from "./support/browser-agent-fixture";
 
 type Page = {
   evidence: { identity: { sequence: number } }[];
@@ -135,7 +135,7 @@ describe.each(["memory", "indexeddb", "volatile"])("byte-bounded agent reads (%s
         loads.length = 0;
         return await service.call("query_evidence", { panelSessionId, ...args }) as Page;
       }
-      // Emulate an older adapter that only applies the final MCP byte check.
+      // Emulate an older adapter that only applies the final agent byte check.
       const eager = createAgentService({
         ...agent, query: input => agent.query({ ...input, payloadFits: undefined })
       }, panelSessionId, () => "read");

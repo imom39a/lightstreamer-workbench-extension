@@ -161,10 +161,8 @@ export function connectPanelBridge(
   const pendingReinjections = new PendingRequests<ReinjectionResult>(
     (requestId, reason) => createAcknowledgementUnknownResult(requestId, reason, panelSessionId)
   );
-  // Server Injection is never retried: a lost outcome stays Unknown.
-  const pendingServerInjections = new PendingRequests<ServerInjectionExecutionResult>(
-    (requestId, reason) => Object.freeze(createServerUnknownResult(requestId, reason))
-  );
+  const server = createServerDelivery(panelSessionId, (requestId, draft, callback) =>
+    chrome.devtools.inspectedWindow.eval<unknown>(pageServerInjectionExpression(requestId, panelSessionId, draft), callback));
 
   const scheduleReconnect = () => {
     if (disposed || terminated) return;
@@ -215,7 +213,7 @@ export function connectPanelBridge(
       }
 
       if (isPanelCaptureMessage(message) && message.panelSessionId === panelSessionId) {
-        resolveServerInjectionFromCapture(message.message);
+        server.observe(message.message);
         handlers.onCaptureMessage(message.message);
         return;
       }
@@ -293,7 +291,7 @@ export function connectPanelBridge(
           "The inspected-page Server Injection bridge is unavailable. Reload the page with DevTools open."
         ));
       }
-      return sendServerInjectionThroughInspectedPage(requestId, draft);
+      return server.send(requestId, draft);
     },
     resolveClientMessageRecipes(context) {
       if (!port || typeof chrome.devtools.inspectedWindow.eval !== "function") {
@@ -315,7 +313,7 @@ export function connectPanelBridge(
 
   function resolvePendingAfterDisconnect(): void {
     pendingReinjections.settleAll("Bridge disconnected before reinjection completed.");
-    pendingServerInjections.settleAll("Bridge disconnected before the Client Message outcome was observed.");
+    server.close();
   }
 
   function reinjectThroughRuntime(
@@ -354,7 +352,77 @@ export function connectPanelBridge(
     });
   }
 
-  function sendServerInjectionThroughInspectedPage(
+  function resolveClientMessageRecipesThroughInspectedPage(
+    context: ClientMessageRecipeContext
+  ): Promise<ClientMessageRecipeResolution> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result: ClientMessageRecipeResolution) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const timer = setTimeout(() => {
+        finish(errorClientMessageRecipes(
+          "The inspected application's Message Recipe adapter did not respond in time."
+        ));
+      }, INSPECTED_PAGE_EVAL_TIMEOUT_MS);
+
+      try {
+        chrome.devtools.inspectedWindow.eval<unknown>(
+          pageClientMessageRecipeExpression(context),
+          (value, exceptionInfo) => {
+            if (exceptionInfo?.isError || exceptionInfo?.isException) {
+              finish(errorClientMessageRecipes(
+                exceptionInfo.description || exceptionInfo.value ||
+                  "The inspected application rejected the Message Recipe request."
+              ));
+              return;
+            }
+            const evaluation = readPageClientMessageRecipeEvaluation(value);
+            if (evaluation?.bridgeState === "unavailable") {
+              finish(unavailableClientMessageRecipes(
+                "This application does not expose a Workbench Message Recipe adapter."
+              ));
+              return;
+            }
+            if (evaluation?.bridgeState === "error") {
+              finish(errorClientMessageRecipes(evaluation.error));
+              return;
+            }
+            if (!evaluation || evaluation.bridgeState !== "result") {
+              finish(errorClientMessageRecipes(
+                "The inspected application returned an invalid Message Recipe response."
+              ));
+              return;
+            }
+            finish(normalizeClientMessageRecipes(evaluation.recipes));
+          }
+        );
+      } catch (error) {
+        finish(errorClientMessageRecipes(
+          error instanceof Error
+            ? error.message
+            : "The Message Recipe evaluation could not be started."
+        ));
+      }
+    });
+  }
+}
+
+/** The two transports share exactly-once start validation and captured listener receipts. */
+export function createServerDelivery(panelSessionId: PanelSessionId, invoke: (
+  requestId: string,
+  draft: ServerInjectionDraftPayload,
+  callback: (value: unknown, exception?: { isError?: boolean; isException?: boolean; description?: string; value?: string }) => void
+) => void) {
+  // Server Injection is never retried: a lost outcome stays Unknown.
+  const pendingServerInjections = new PendingRequests<ServerInjectionExecutionResult>(
+    (requestId, reason) => Object.freeze(createServerUnknownResult(requestId, reason))
+  );
+
+  function send(
     requestId: string,
     draft: ServerInjectionDraftPayload
   ): Promise<ServerInjectionExecutionResult> {
@@ -368,8 +436,7 @@ export function connectPanelBridge(
       ));
 
       try {
-        chrome.devtools.inspectedWindow.eval<unknown>(
-          pageServerInjectionExpression(requestId, panelSessionId, draft),
+        invoke(requestId, draft,
           (value, exceptionInfo) => {
             if (!pendingServerInjections.has(requestId)) return;
             if (exceptionInfo?.isError || exceptionInfo?.isException) {
@@ -483,63 +550,11 @@ export function connectPanelBridge(
     pendingServerInjections.settle(result.requestId, Object.freeze(result));
   }
 
-  function resolveClientMessageRecipesThroughInspectedPage(
-    context: ClientMessageRecipeContext
-  ): Promise<ClientMessageRecipeResolution> {
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = (result: ClientMessageRecipeResolution) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(result);
-      };
-      const timer = setTimeout(() => {
-        finish(errorClientMessageRecipes(
-          "The inspected application's Message Recipe adapter did not respond in time."
-        ));
-      }, INSPECTED_PAGE_EVAL_TIMEOUT_MS);
-
-      try {
-        chrome.devtools.inspectedWindow.eval<unknown>(
-          pageClientMessageRecipeExpression(context),
-          (value, exceptionInfo) => {
-            if (exceptionInfo?.isError || exceptionInfo?.isException) {
-              finish(errorClientMessageRecipes(
-                exceptionInfo.description || exceptionInfo.value ||
-                  "The inspected application rejected the Message Recipe request."
-              ));
-              return;
-            }
-            const evaluation = readPageClientMessageRecipeEvaluation(value);
-            if (evaluation?.bridgeState === "unavailable") {
-              finish(unavailableClientMessageRecipes(
-                "This application does not expose a Workbench Message Recipe adapter."
-              ));
-              return;
-            }
-            if (evaluation?.bridgeState === "error") {
-              finish(errorClientMessageRecipes(evaluation.error));
-              return;
-            }
-            if (!evaluation || evaluation.bridgeState !== "result") {
-              finish(errorClientMessageRecipes(
-                "The inspected application returned an invalid Message Recipe response."
-              ));
-              return;
-            }
-            finish(normalizeClientMessageRecipes(evaluation.recipes));
-          }
-        );
-      } catch (error) {
-        finish(errorClientMessageRecipes(
-          error instanceof Error
-            ? error.message
-            : "The Message Recipe evaluation could not be started."
-        ));
-      }
-    });
-  }
+  return {
+    send,
+    observe: resolveServerInjectionFromCapture,
+    close() { pendingServerInjections.settleAll("Bridge disconnected before the Client Message outcome was observed."); }
+  };
 }
 
 type PageBridgeEvaluation<K extends string> =
@@ -817,7 +832,7 @@ function readPageReinjectionEvaluation(value: unknown) {
   return readPageBridgeEvaluation(value, "result", false);
 }
 
-function serializeDraft(
+export function serializeDraft(
   draft: ReinjectionDraft,
   executionTarget: PageReinjectionExecutionTarget
 ): ReinjectionDraftPayload | null {

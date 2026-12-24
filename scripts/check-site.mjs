@@ -84,6 +84,9 @@ for (const file of htmlFiles) {
     failures.push(`${route} must contain only the deferred local website analytics script`);
   }
   if (/Lightstreamer Event Workbench|synthetic replay|re-inject/i.test(source)) failures.push(`${route} contains retired product language`);
+  if (/lightstreamer-workbench-agent|agent-v0\.|127\.0\.0\.1:24817/i.test(source)) {
+    failures.push(`${route} links to retired agent setup or downloads`);
+  }
   if (/<script[^>]+(?:google-analytics\.com|googletagmanager)|dataLayer\s*=/i.test(source)) failures.push(`${route} embeds external analytics or tracking code`);
   const canonical = document.querySelector('link[rel="canonical"]')?.href;
   if (route !== "404.html" && !canonical?.startsWith(SITE_URL)) failures.push(`${route} has an invalid canonical URL`);

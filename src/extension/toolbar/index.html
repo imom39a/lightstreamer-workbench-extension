@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lightstreamer Workbench • Website access</title>
+    <link rel="icon" href="/icons/icon-16.png">
+  </head>
+  <body>
+    <header>
+      <img src="/icons/title-icon.svg" width="22" height="22" alt="">
+      <h1>Lightstreamer Workbench</h1>
+    </header>
+    <main>
+      <p id="error" role="alert"></p>
+      <section aria-labelledby="access">
+        <div class="heading">
+          <h2 id="access">Browser agent access</h2>
+          <strong id="status" role="status" tabindex="-1">Checking…</strong>
+        </div>
+        <code id="origin" dir="ltr"></code>
+        <p id="guidance" aria-live="polite"></p>
+        <p id="privacy" hidden>
+          A trusted agent can read Evidence and use Local Injection, which can trigger app actions.
+          Requested data may reach its model provider. Each Client Message the agent sends to the server needs your approval.
+        </p>
+        <div class="actions" id="actions" hidden></div>
+      </section>
+      <section id="review" aria-labelledby="review-title" hidden></section>
+      <details id="sites" hidden>
+        <summary>Authorized websites <span id="count"></span></summary>
+        <ul></ul>
+        <p id="empty">No websites authorized.</p>
+      </details>
+    </main>
+
+    <template id="actions-template">
+      <button id="allow" class="primary" type="button">Allow on this website</button>
+      <button id="stop" type="button">Stop session</button>
+      <button id="revoke" type="button">Revoke access</button>
+    </template>
+    <template id="review-template">
+      <h2 id="review-title" tabindex="-1">Review Client Message</h2>
+      <dl>
+        <dt>Client</dt><dd id="client"></dd>
+        <dt>Session</dt><dd id="session"></dd>
+        <dt>Sequence</dt><dd id="sequence"></dd>
+        <dt>Delay timeout</dt><dd id="timeout"></dd>
+        <dt>Enqueue while disconnected</dt><dd id="enqueue"></dd>
+      </dl>
+      <h3 id="body-label">Message body</h3>
+      <pre id="message" tabindex="0" aria-labelledby="body-label"></pre>
+      <p id="boundary">Approval lets the agent send this exact message once through the client’s current Session.</p>
+      <div class="actions">
+        <button id="approve" class="primary" type="button" aria-describedby="boundary">Approve Client Message</button>
+        <button id="discard" type="button">Discard</button>
+      </div>
+    </template>
+    <template id="confirmation-template">
+      <div class="confirmation">
+        <p id="consequence"></p>
+        <div class="actions">
+          <button id="cancel" type="button">Cancel</button>
+          <button id="confirm" type="button" aria-describedby="consequence"></button>
+        </div>
+      </div>
+    </template>
+    <script type="module" src="./index.ts"></script>
+  </body>
+</html>

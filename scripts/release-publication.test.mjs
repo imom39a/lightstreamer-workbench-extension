@@ -11,7 +11,6 @@ const chromeId = "kfpgbhfphbhkebglopimjhfnnmbifocf";
 const firefoxId = "lightstreamer-workbench@imom39a";
 const resource = `publishers/test-publisher/items/${chromeId}`;
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
-const sha512 = bytes => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 const success = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 const missing = () => new Response("", { status: 404 });
 
@@ -22,35 +21,33 @@ async function prepared(t) {
     chrome: Buffer.from("frozen Chrome ZIP"),
     firefox: Buffer.from("frozen Firefox ZIP"),
     firefoxSource: Buffer.from("frozen reviewer source ZIP"),
-    npm: Buffer.from("frozen npm tarball")
   };
   const metadata = { version: { release_notes: { "en-US": "Reviewed maintenance release." }, approval_notes: "Build using the paired locked source." } };
   const artifacts = {};
   for (const [key, bytes] of Object.entries(inputs)) {
-    const file = key === "npm" ? "agent/agent.tgz" : `extension/${key}.zip`;
-    const path = resolve(dir, `${key}.${key === "npm" ? "tgz" : "zip"}`);
+    const file = `extension/${key}.zip`;
+    const path = resolve(dir, `${key}.zip`);
     await writeFile(path, bytes);
-    artifacts[key] = { path, bytes, file, size: bytes.length, sha256: sha256(bytes), version: key === "npm" ? "0.1.9" : "2.0.10" };
+    artifacts[key] = { path, bytes, file, size: bytes.length, sha256: sha256(bytes), version: "2.0.10" };
   }
   artifacts.chrome.id = chromeId;
   artifacts.firefox.id = firefoxId;
-  artifacts.npm.name = "lightstreamer-workbench-agent";
   const manifest = {
-    format: "lightstreamer-workbench-mcp-release-v2", state: "prepared-unpublished",
+    format: "lightstreamer-workbench-release-v3", state: "prepared-unpublished",
     source: { commit: source, workingTree: "clean", dirtyPaths: [] },
-    publicationIntent: { chrome: false, firefox: false, npm: false },
+    publicationIntent: { chrome: false, firefox: false },
     build: { analytics: "production" },
     extension: { ...artifacts.chrome }, firefox: { ...artifacts.firefox },
-    firefoxSource: { ...artifacts.firefoxSource }, mcp: { ...artifacts.npm },
+    firefoxSource: { ...artifacts.firefoxSource },
     firefoxMetadata: { file: "metadata/firefox-submission.json", size: Buffer.byteLength(JSON.stringify(metadata)), sha256: sha256(JSON.stringify(metadata)) }
   };
-  for (const entry of [manifest.extension, manifest.firefox, manifest.firefoxSource, manifest.mcp]) { delete entry.path; delete entry.bytes; }
+  for (const entry of [manifest.extension, manifest.firefox, manifest.firefoxSource]) { delete entry.path; delete entry.bytes; }
   const release = { manifest, manifestSha256: "b".repeat(64), artifacts, firefoxMetadata: metadata };
   const context = { eventName: "workflow_dispatch", ref: "refs/heads/main", expectedSource: source, sourceSha: source, runId: "12345", runAttempt: 1 };
   const verification = {
     format: "lightstreamer-workbench-release-verification-v1", sourceCommit: source, manifestSha256: release.manifestSha256,
     scope: "release", runId: context.runId, passed: true,
-    jobs: Object.fromEntries(["plan", "package", "checks", "portable", "firefox", "fixture", "panel", "site", "release-bundle"].map(key => [key, "success"]))
+    jobs: Object.fromEntries(["plan", "package", "checks", "chrome", "firefox", "fixture", "panel", "site", "release-bundle"].map(key => [key, "success"]))
   };
   const env = { CWS_RESOURCE: resource, CWS_ACCESS_TOKEN: "test-chrome-secret", AMO_API_KEY: "test-amo-key", AMO_API_SECRET: "test-amo-secret", GITHUB_SHA: source };
   return { release, context, verification, env, receiptPath: resolve(dir, "receipt.json") };
@@ -62,19 +59,17 @@ test("verify-only intent refuses publication before any external request", async
 });
 
 test("every publisher rejects failed, skipped, cancelled or missing bundle evidence before contacting external services", async t => {
-  for (const channel of ["chrome","firefox","npm"]) {
+  for (const channel of ["chrome","firefox"]) {
     for (const state of ["failure","skipped","cancelled",undefined]) {
       const f=await prepared(t);
       f.release.manifest.publicationIntent[channel]=true;
       if (state===undefined) delete f.verification.jobs["release-bundle"];
       else f.verification.jobs["release-bundle"]=state;
-      let requests=0,publications=0;
+      let requests=0;
       await assert.rejects(submitReleaseChannel({...f,channel,
         request:async()=>{requests+=1;throw new Error("Unexpected external request");},
-        runNpm:async()=>{publications+=1;return {code:0};}
       }),/all full release verification gates/);
       assert.equal(requests,0);
-      assert.equal(publications,0);
     }
   }
 });
@@ -98,9 +93,8 @@ test("publication refuses unapproved source, incomplete release gates, and alter
     f => { delete f.verification.jobs.panel; },
     f => { f.verification.jobs.firefox = "skipped"; },
     f => { f.verification.jobs.site = "cancelled"; },
-    f => { f.verification.jobs.portable = "failure"; },
+    f => { f.verification.jobs.chrome = "failure"; },
     f => { f.release.artifacts.chrome.bytes = Buffer.from("different ZIP"); },
-    f => { f.release.manifest.mcp.sha256 = "0".repeat(64); },
     f => { f.release.manifest.extension.id = "other-item"; },
     f => { f.release.manifest.firefox.id = "other-addon@example.com"; }
   ];
@@ -215,72 +209,6 @@ test("lost or unverifiable Chrome mutation outcomes preserve partial receipts an
     } }), /uncertain|intent|confirm|receipt/);
     assert.equal(mutations, 0);
   }
-});
-
-test("an exact already-published npm tarball reconciles independently without publishing again", async t => {
-  const f = await prepared(t);
-  f.release.manifest.publicationIntent.npm = true;
-  let publishes = 0;
-  const receipt = await submitReleaseChannel({ ...f, channel: "npm", runNpm: async () => { publishes += 1; }, request: async (url, options) => {
-    assert.equal(url, "https://registry.npmjs.org/lightstreamer-workbench-agent/0.1.9");
-    assert.equal(options.method, "GET");
-    assert.equal(options.headers.Authorization, undefined);
-    return success({ name: "lightstreamer-workbench-agent", version: "0.1.9", gitHead: source, dist: { integrity: sha512(f.release.artifacts.npm.bytes) } });
-  } });
-  assert.equal(publishes, 0);
-  assert.equal(receipt.state, "publicly-available");
-  assert.equal(receipt.remote.npm.version, "0.1.9");
-});
-
-test("new npm publication uses the exact tarball and checks registry integrity after the process", async t => {
-  const f = await prepared(t);
-  f.release.manifest.publicationIntent.npm = true;
-  let published = false;
-  const receipt = await submitReleaseChannel({ ...f, channel: "npm", runNpm: async ({ file, args, env }) => {
-    const saved = JSON.parse(await readFile(f.receiptPath, "utf8"));
-    assert.equal(saved.stage, "npm-publish-intent");
-    assert.equal(file, "npm");
-    assert.deepEqual(args, ["publish", f.release.artifacts.npm.path, "--access", "public", "--provenance", "--ignore-scripts", "--registry", "https://registry.npmjs.org"]);
-    assert.equal(env.GITHUB_SHA, source);
-    assert.deepEqual(await readFile(args[1]), f.release.artifacts.npm.bytes);
-    published = true;
-    return { code: 0 };
-  }, request: async () => published ? success({ name: "lightstreamer-workbench-agent", version: "0.1.9", gitHead: source, dist: { integrity: sha512(f.release.artifacts.npm.bytes) } }) : missing() });
-  assert(published);
-  assert.equal(receipt.state, "publicly-available");
-  assert.equal(receipt.operations["npm-publish-intent"].outcome, "accepted");
-});
-
-test("npm reconciles a failed process and bounded propagation through registry proof without a second publish", async t => {
-  const f = await prepared(t);
-  f.release.manifest.publicationIntent.npm = true;
-  let publishes = 0, reads = 0, delays = 0;
-  const receipt = await submitReleaseChannel({ ...f, channel: "npm", visibilityAttempts: 3, delay: async () => { delays += 1; },
-    runNpm: async () => { publishes += 1; throw new Error("private npm token must not escape"); },
-    request: async () => ++reads < 4 ? missing() : success({ name: "lightstreamer-workbench-agent", version: "0.1.9", dist: { integrity: sha512(f.release.artifacts.npm.bytes) } })
-  });
-  assert.equal(publishes, 1);
-  assert.equal(delays, 2);
-  assert.equal(receipt.state, "publicly-available");
-  assert(!JSON.stringify(receipt).includes("private npm token"));
-  const retried = await submitReleaseChannel({ ...f, channel: "npm", runNpm: async () => { publishes += 1; }, request: async () => success({ name: "lightstreamer-workbench-agent", version: "0.1.9", dist: { integrity: sha512(f.release.artifacts.npm.bytes) } }) });
-  assert.equal(publishes, 1);
-  assert.equal(retried.state, "publicly-available");
-});
-
-test("npm accepts registry tarball bytes when integrity is omitted, without forwarding credentials", async t => {
-  const f = await prepared(t);
-  const tarballUrl = "https://registry.npmjs.org/lightstreamer-workbench-agent/-/lightstreamer-workbench-agent-0.1.9.tgz";
-  let reads = 0;
-  const receipt = await reconcileReleaseChannel({ ...f, channel: "npm", request: async (url, options) => {
-    reads += 1;
-    assert.equal(options.headers.Authorization, undefined);
-    assert.equal(options.redirect, "error");
-    return url === tarballUrl ? new Response(f.release.artifacts.npm.bytes) : success({ name: "lightstreamer-workbench-agent", version: "0.1.9", gitHead: source, dist: { tarball: tarballUrl } });
-  } });
-  assert.equal(reads, 2);
-  assert.equal(receipt.state, "publicly-available");
-  assert.equal(receipt.remote.npm.proof, "tarball-sha256");
 });
 
 const amoBase = "https://addons.mozilla.org/api/v5/";
@@ -437,14 +365,13 @@ test("Firefox status distinguishes review and approval from unauthenticated publ
 });
 
 test("read-only status on prepared verification bundles never uploads or publishes any channel", async t => {
-  for (const channel of ["chrome", "firefox", "npm"]) {
+  for (const channel of ["chrome", "firefox"]) {
     const f = await prepared(t);
     f.release.manifest.build.analytics = "verification";
     let mutations = 0;
     const receipt = await reconcileReleaseChannel({ ...f, channel, request: async (url, options) => {
       if (options.method !== "GET") mutations += 1;
       if (channel === "chrome") return success(chromeStatus());
-      if (channel === "npm") return missing();
       return url === amoAddon ? success(addon) : missing();
     } });
     assert.equal(mutations, 0);
@@ -515,31 +442,10 @@ test("Chrome rejected, cancelled, unknown, or contradictory status needs attenti
   await assert.rejects(reconcileReleaseChannel({ ...f, channel: "chrome", request: async () => success(status) }), /Chrome|contradict|state/);
 });
 
-test("npm malformed, mismatched, and failed registry reads are never absence or permission to publish", async t => {
-  const f = await prepared(t);
-  f.release.manifest.publicationIntent.npm = true;
-  const valid = { name: "lightstreamer-workbench-agent", version: "0.1.9", gitHead: source, dist: { integrity: sha512(f.release.artifacts.npm.bytes) } };
-  for (const response of [
-    () => success(null), () => success([]), () => new Response("not-json"),
-    () => new Response("Bearer private credential", { status: 503 }),
-    () => success({ ...valid, name: "other-agent" }), () => success({ ...valid, version: "0.2.0" }),
-    () => success({ ...valid, gitHead: "" }), () => success({ ...valid, gitHead: "c".repeat(40) }),
-    () => success({ ...valid, dist: { integrity: "sha512-different-bytes" } }),
-    () => success({ ...valid, dist: { tarball: "https://example.test/agent.tgz" } })
-  ]) {
-    await rm(f.receiptPath, { force: true });
-    let publishes = 0;
-    await assert.rejects(submitReleaseChannel({ ...f, channel: "npm", visibilityAttempts: 1, runNpm: async () => { publishes += 1; return { code: 1 }; }, request: async () => response() }));
-    assert.equal(publishes, 0);
-    assert(!String(await readFile(f.receiptPath)).includes("private credential"));
-  }
-});
-
 test("a Firefox metadata response for different immutable IDs preserves its partial receipt and successful other channels", async t => {
   const f = await prepared(t);
-  f.release.manifest.publicationIntent = { chrome: true, firefox: true, npm: true };
+  f.release.manifest.publicationIntent = { chrome: true, firefox: true };
   const chromePath = f.receiptPath.replace("receipt.json", "chrome.json");
-  const npmPath = f.receiptPath.replace("receipt.json", "npm.json");
   await acceptChrome({ ...f, receiptPath: chromePath });
   const chromeBefore = await readFile(chromePath, "utf8");
   const service = amoService(f);
@@ -551,8 +457,6 @@ test("a Firefox metadata response for different immutable IDs preserves its part
   assert.equal(partial.remote.version.id, 900);
   assert.equal(partial.remote.version.fileId, 901);
   assert.equal(partial.state, "attention-required");
-  const npm = await submitReleaseChannel({ ...f, channel: "npm", receiptPath: npmPath, request: async () => success({ name: "lightstreamer-workbench-agent", version: "0.1.9", gitHead: source, dist: { integrity: sha512(f.release.artifacts.npm.bytes) } }) });
-  assert.equal(npm.state, "publicly-available");
   assert.equal(await readFile(chromePath, "utf8"), chromeBefore);
 });
 
@@ -605,18 +509,6 @@ test("Chrome exchanges env-only refresh credentials in memory before exact-artif
   assert.equal(receipt.state, "under-review");
   assert.equal(f.env.CWS_ACCESS_TOKEN, undefined);
   for (const secret of ["oauth-private&secret", "refresh-private+token", "new-private-access-token"]) assert(!JSON.stringify(receipt).includes(secret));
-});
-
-test("missing npm trusted-publishing prerequisites stop before recording a publication attempt", async t => {
-  const f = await prepared(t);
-  f.release.manifest.publicationIntent.npm = true;
-  let reads = 0;
-  await assert.rejects(submitReleaseChannel({ ...f, channel: "npm", visibilityAttempts: 1, request: async () => { reads += 1; return missing(); } }), /trusted-publishing environment/);
-  assert.equal(reads, 1);
-  const receipt = JSON.parse(await readFile(f.receiptPath, "utf8"));
-  assert.equal(receipt.stage, "prepared");
-  assert.equal(receipt.state, "attention-required");
-  assert.equal(receipt.operations["npm-publish-intent"], undefined);
 });
 
 test("damaged accepted receipts or a future attempt cannot authorize even a status observation", async t => {

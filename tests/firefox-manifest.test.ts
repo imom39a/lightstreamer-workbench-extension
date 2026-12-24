@@ -10,7 +10,7 @@ it("generates same-version Firefox and Chrome manifests without mutating shared 
   expect(firefox.incognito).toBe("not_allowed");
   expect(firefox.browser_specific_settings).toEqual({ gecko: { id: "lightstreamer-workbench@imom39a", strict_min_version: "140.0", data_collection_permissions: { required: firefoxRequiredData, optional: ["technicalAndInteraction"] } } });
   expect(firefox.content_scripts).toEqual(manifest.content_scripts);
-  expect(firefox.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://www.google-analytics.com" });
+  expect(firefox.content_security_policy).toEqual({ extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self' https://www.google-analytics.com" });
   expect(firefoxRequiredData).not.toContain("technicalAndInteraction");
   expect(() => extensionManifest(manifest, "safari")).toThrow();
 });

@@ -3,7 +3,7 @@ import { appendFile, copyFile, lstat, mkdir, readFile, writeFile } from "node:fs
 import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { assertStoreAnalyticsConfiguration, createReleaseBundle, extractReleaseBundle, extractFrozenBrowser, readFrozenRelease } from "./package-mcp-release.mjs";
+import { assertStoreAnalyticsConfiguration, createReleaseBundle, extractReleaseBundle, extractFrozenBrowser, readFrozenRelease } from "./package-release.mjs";
 import { releaseGates } from "./release-gates.mjs";
 
 const root=resolve(import.meta.dirname,"..");
@@ -36,7 +36,7 @@ export async function findRunRecovery({repository,runId,runAttempt,sourceSha,eve
 }
 
 export async function findReceiptRecovery({repository,runId,runAttempt,sourceSha,channel,request=fetch,token}) {
-  const names={chrome:"Submit Chrome Web Store",firefox:"Submit Firefox AMO",npm:"Publish the verified npm artifact"};
+  const names={chrome:"Submit Chrome Web Store",firefox:"Submit Firefox AMO"};
   if (!names[channel] || !shaPattern.test(sourceSha) || !Number.isSafeInteger(runAttempt) || runAttempt<1) throw new Error("Invalid channel/source/run attempt for receipt recovery.");
   if (runAttempt===1) return {mode:"new",artifactId:null};
   const api=runApi(repository,runId),get=url=>githubJson(url,{request,token});
@@ -84,10 +84,10 @@ function checkedSource(expected) {
   if (!shaPattern.test(expected??"") || expected!==head || (process.env.GITHUB_SHA && process.env.GITHUB_SHA!==head)) throw new Error("Expected source commit does not match checked-out HEAD and GITHUB_SHA.");
   return head;
 }
-/** @returns {{ chrome: boolean, firefox: boolean, npm: boolean }} */
+/** @returns {{ chrome: boolean, firefox: boolean }} */
 function intent() {
-  const result={chrome:false,firefox:false,npm:false};
-  for (const channel of ["chrome","firefox","npm"]) {
+  const result={chrome:false,firefox:false};
+  for (const channel of ["chrome","firefox"]) {
     const value=process.env[`RELEASE_PUBLISH_${channel.toUpperCase()}`]??"false";
     if (!["true","false"].includes(value)) throw new Error(`RELEASE_PUBLISH_${channel.toUpperCase()} must be true or false.`);
     result[channel]=value==="true";
@@ -138,21 +138,14 @@ async function prepare(options) {
   await run(process.execPath,["scripts/build-extension.mjs"],environment);
   await run(process.execPath,["scripts/build-extension.mjs","--browser","firefox"],environment);
   for (const browser of ["chrome","firefox"]) await run(process.execPath,["scripts/package-extension.mjs","--browser",browser,"--skip-typecheck","--skip-tests","--skip-build","--out-dir",directory],environment);
-  // The reviewer source is captured before npm's generated version/gitHead
-  // changes; both browser archives therefore refer to the committed source.
   await run(process.execPath,["scripts/package-firefox-source.mjs"],environment);
   await writeFile(join(directory,"firefox-submission.json"),metadataBytes);
-  const agentMetadataPath=join(root,"agent/package.json"),originalAgent=await readFile(agentMetadataPath);
-  try {
-    await run(process.execPath,["scripts/prepare-agent-release.mjs",...(publicationIntent.npm?["--release"]:[])],environment);
-    await run("npm",["run","agent:pack"],environment);
-  } finally { await writeFile(agentMetadataPath,originalAgent); }
   const result=await createReleaseBundle({releaseDir:directory,sourceSha,publicationIntent,analytics});
   const frozenDirectory=resolve(root,options["out-dir"]??"release/frozen-input");
   await mkdir(frozenDirectory,{recursive:true});
   await copyFile(result.output,join(frozenDirectory,"release-bundle.zip"),1);
-  await output({bundle:join(frozenDirectory,"release-bundle.zip"),version:result.manifest.mcp.version,filename:result.manifest.mcp.file,chrome:String(publicationIntent.chrome),firefox:String(publicationIntent.firefox),npm:String(publicationIntent.npm)},options);
-  console.log(`Frozen unpublished candidate: ${sourceSha}, browsers ${result.manifest.extension.version}, companion ${result.manifest.mcp.version}.`);
+  await output({bundle:join(frozenDirectory,"release-bundle.zip"),version:result.manifest.extension.version,chrome:String(publicationIntent.chrome),firefox:String(publicationIntent.firefox)},options);
+  console.log(`Frozen unpublished candidate: ${sourceSha}, browsers ${result.manifest.extension.version}.`);
 }
 
 function parse(raw) {
@@ -190,16 +183,8 @@ async function main() {
   if (!options.manifest) throw new Error("An explicit --manifest path is required; no latest-artifact fallback is available.");
   const release=await readFrozenRelease({manifestPath:resolve(options.manifest),expectedSource});
   if (["restore","inspect"].includes(command)) {
-    await output({version:release.manifest.mcp.version,filename:release.manifest.mcp.file,chrome:String(release.manifest.publicationIntent.chrome),firefox:String(release.manifest.publicationIntent.firefox),npm:String(release.manifest.publicationIntent.npm),manifest_sha256:release.manifestSha256},options);
-    console.log(`Validated frozen candidate: ${expectedSource}, browsers ${release.manifest.extension.version}, companion ${release.manifest.mcp.version}.`);
-    return;
-  }
-  if (command==="use-agent") {
-    checkedSource(expectedSource);
-    const path=join(root,"agent/package.json"),metadata=JSON.parse(await readFile(path,"utf8"));
-    if (metadata.name!==release.manifest.mcp.name) throw new Error("Source companion name differs from the frozen candidate.");
-    await writeFile(path,`${JSON.stringify({...metadata,version:release.manifest.mcp.version,gitHead:expectedSource},null,2)}\n`);
-    console.log("Using the frozen companion version for verification.");
+    await output({version:release.manifest.extension.version,chrome:String(release.manifest.publicationIntent.chrome),firefox:String(release.manifest.publicationIntent.firefox),manifest_sha256:release.manifestSha256},options);
+    console.log(`Validated frozen candidate: ${expectedSource}, browsers ${release.manifest.extension.version}.`);
     return;
   }
   if (command==="browser-input") {

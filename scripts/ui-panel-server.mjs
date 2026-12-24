@@ -265,8 +265,7 @@ const presentationRuntime = {
   reportVisibleFrame: runtime.reportVisibleFrame?.bind(runtime),
   reportPanelPerformanceEvent: runtime.reportPanelPerformanceEvent?.bind(runtime)
 };
-const mismatchDetail = params.get("agent") === "mismatch" ? "Companion extension bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb differs from required aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Stop Workbench MCP servers; run setup --extension-id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa with the matching package. Workbench retries automatically." : undefined;
-const agentConnection = agentConnectionFixture(params.get("agent") === "error" || params.get("agent") === "mismatch", mismatchDetail);
+const agentConnection = agentConnectionFixture(params.get("agent"));
 reactRoot.render(createElement(WorkbenchPanel, { runtime: presentationRuntime, analytics, agentConnection }));
 window.__analyticsEvents = () => analyticsEvents;
 window.addEventListener("pagehide", () => { analyticsObserver.dispose(); analytics.dispose(); }, { once: true });

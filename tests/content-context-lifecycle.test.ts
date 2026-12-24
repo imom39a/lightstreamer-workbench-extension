@@ -1,3 +1,4 @@
+import { SITE_PORT, SITE_PROBE, SITE_TOOL_CALL, SITE_TOOL_LIST } from "../src/bridge/site-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_NAMESPACE, CAPTURE_VERSION, CONTENT_CAPTURE_SYNC_REQUEST, CONTENT_PANEL_ATTACHMENT,
@@ -36,7 +37,8 @@ const invalidatedAfterQuery = () => vi.fn((message: unknown) => { if (!isQuery(m
 const nonQueryCalls = (sendMessage: ReturnType<typeof vi.fn>) => sendMessage.mock.calls.filter(([message]) => !isQuery(message));
 function installRuntime(sendMessage: ReturnType<typeof vi.fn>) {
   const onMessage = { addListener: vi.fn(), removeListener: vi.fn() };
-  const runtime = { id: "test-extension", lastError: undefined as { message: string } | undefined, sendMessage, onMessage };
+  const onConnect = { addListener: vi.fn(), removeListener: vi.fn() };
+  const runtime = { id: "test-extension", onConnect, lastError: undefined as { message: string } | undefined, sendMessage, onMessage };
   vi.stubGlobal("chrome", { runtime });
   return runtime;
 }
@@ -56,6 +58,60 @@ afterEach(() => {
 });
 
 describe("content bridge context lifetime", () => {
+  it("replaces a stale runtime without letting its late invalidation remove the new tools", async () => {
+    const getURL = () => "chrome-extension://test-extension/";
+    const previous = Object.assign(installRuntime(vi.fn()), { getURL });
+    await import("../src/content/content-script");
+    const previousTools = Reflect.get(globalThis, "lightstreamerWorkbench");
+    const previousQuery = previous.sendMessage.mock.calls[0][1];
+
+    const replacement = Object.assign(installRuntime(vi.fn()), { getURL });
+    vi.resetModules();
+    await import("../src/content/content-script");
+    const tools = Reflect.get(globalThis, "lightstreamerWorkbench");
+    expect(tools).not.toBe(previousTools);
+    previous.lastError = { message: "Extension context invalidated." };
+    previousQuery();
+    expect(Reflect.get(globalThis, "lightstreamerWorkbench")).toBe(tools);
+    await expect(previousTools.listTools()).rejects.toThrow("disconnected");
+    post(captured);
+    expect(nonQueryCalls(previous.sendMessage)).toHaveLength(0);
+    expect(nonQueryCalls(replacement.sendMessage)).toHaveLength(1);
+  });
+
+  it("only relays private tool calls, preserves the document key and retires stale handles", async () => {
+    const runtime = installRuntime(vi.fn());
+    Object.assign(runtime, { getURL: () => "chrome-extension://test-extension/" });
+    const page = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+    await import("../src/content/content-script");
+    const tools = Reflect.get(globalThis, "lightstreamerWorkbench");
+    expect(Object.isFrozen(tools)).toBe(true);
+    page.mockClear();
+    const args = { tabId: 1, origin: location.origin };
+    post({ type: SITE_TOOL_CALL, name: "start_session", args });
+    post({ type: SITE_TOOL_LIST });
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(0);
+    await tools.listTools();
+    const { documentKey } = nonQueryCalls(runtime.sendMessage)[0][0];
+    expect(documentKey).toEqual(expect.any(String));
+    await tools.callTool("start_session", args);
+    expect(runtime.sendMessage).toHaveBeenLastCalledWith({ type: SITE_TOOL_CALL, documentKey, name: "start_session", args });
+    await expect(tools.callTool("start_session", { ...args, extra: undefined })).rejects.toThrow("JSON");
+    expect(page).not.toHaveBeenCalled();
+    runtime.sendMessage.mockRejectedValueOnce(invalidated());
+    await expect(tools.callTool("get_status")).rejects.toThrow("invalidated");
+    expect(Reflect.has(globalThis, "lightstreamerWorkbench")).toBe(false);
+    await expect(tools.listTools()).rejects.toThrow("disconnected");
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(3);
+  });
+
+  it("leaves Firefox discovery in the extension background", async () => {
+    const runtime = installRuntime(vi.fn());
+    Object.assign(runtime, { getURL: () => "moz-extension://test-extension/" });
+    await import("../src/content/content-script");
+    expect(Reflect.has(globalThis, "lightstreamerWorkbench")).toBe(false);
+  });
+
   it.each([captured, frame])("retires a synchronously invalidated bridge after one send", async data => {
     const sendMessage = invalidatedAfterQuery();
     const runtime = installRuntime(sendMessage);
@@ -95,12 +151,16 @@ describe("content bridge context lifetime", () => {
     expect(runtime.onMessage.removeListener).toHaveBeenCalledTimes(1);
   });
 
-  it("handles invalidation during listener registration without claiming readiness", async () => {
+  it("allows a fresh installation after listener registration is invalidated", async () => {
     const runtime = installRuntime(vi.fn());
-    runtime.onMessage.addListener.mockImplementation(() => { throw invalidated(); });
+    runtime.onMessage.addListener.mockImplementationOnce(() => { throw invalidated(); });
     await expect(import("../src/content/content-script")).resolves.toBeDefined();
     post(captured);
     expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(0);
+    vi.resetModules();
+    await import("../src/content/content-script");
+    post(captured);
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(1);
   });
 
   it("cleans pending page-response ports and timers when Capture discovers invalidation", async () => {
@@ -226,5 +286,96 @@ describe("content bridge panel attachment gating", () => {
     post(captured);
     expect(sendMessage.mock.calls.filter(([message]) => isQuery(message))).toHaveLength(2);
     expect(forwardedCaptures(sendMessage)).toHaveLength(1);
+  });
+});
+
+describe("toolbar and panel Capture on the same document", () => {
+  function port() {
+    return {
+      name: SITE_PORT, sender: { id: "test-extension" },
+      onMessage: { addListener: vi.fn() }, onDisconnect: { addListener: vi.fn() },
+      disconnect: vi.fn(), postMessage: vi.fn()
+    };
+  }
+
+  it.each(["chrome-extension", "moz-extension"])("keeps one %s bridge and live session on repeated installation", async scheme => {
+    const runtime = installRuntime(vi.fn());
+    Object.assign(runtime, { getURL: () => `${scheme}://test-extension/` });
+    const page = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+    await import("../src/content/content-script");
+    const tools = Reflect.get(globalThis, "lightstreamerWorkbench");
+    const receive = runtime.onMessage.addListener.mock.calls[0][0];
+    const respond = vi.fn();
+    receive({ type: SITE_PROBE }, {}, respond);
+    const target = respond.mock.calls[0][0];
+    const direct = port();
+    runtime.onConnect.addListener.mock.calls[0][0](direct);
+    direct.onMessage.addListener.mock.calls[0][0]({ type: "attach", panelSessionId, ...target });
+    page.mockClear();
+
+    vi.resetModules();
+    await import("../src/content/content-script");
+    expect(runtime.onMessage.addListener).toHaveBeenCalledOnce();
+    expect(runtime.onConnect.addListener).toHaveBeenCalledOnce();
+    expect(runtime.sendMessage).toHaveBeenCalledOnce();
+    expect(page).not.toHaveBeenCalled();
+    expect(Reflect.get(globalThis, "lightstreamerWorkbench")).toBe(tools);
+    receive({ type: SITE_PROBE }, {}, respond);
+    expect(respond).toHaveBeenLastCalledWith(target);
+    post(captured);
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(1);
+    expect(direct.postMessage.mock.calls).toEqual([[{ type: "ready" }], [captured]]);
+    expect(direct.disconnect).not.toHaveBeenCalled();
+    if (scheme === "chrome-extension") {
+      await tools.listTools();
+      expect(runtime.sendMessage).toHaveBeenLastCalledWith({ type: SITE_TOOL_LIST, documentKey: target.documentKey });
+    } else expect(tools).toBeUndefined();
+  });
+
+  it("broadcasts live Evidence and keeps targeted checkpoints separate as either owner leaves", async () => {
+    const runtime = installRuntime(vi.fn());
+    await import("../src/content/content-script");
+    const receive = runtime.onMessage.addListener.mock.calls[0][0];
+    const respond = vi.fn();
+    receive({ type: SITE_PROBE }, {}, respond);
+    const target = respond.mock.calls[0][0];
+    expect(target).toEqual({ documentKey: expect.any(String), origin: location.origin });
+    const direct = port();
+    runtime.onConnect.addListener.mock.calls[0][0](direct);
+    const siteId = "panel-00000000-0000-4000-8000-000000000011";
+    const attach = { type: "attach", panelSessionId: siteId, ...target };
+    direct.onMessage.addListener.mock.calls[0][0](attach);
+    expect(direct.postMessage).toHaveBeenCalledWith({ type: "ready" });
+    const scoped = { ...frame, panelSessionId: siteId };
+    post(captured);
+    post(scoped);
+    post(frame);
+    expect(direct.postMessage.mock.calls.slice(1)).toEqual([[captured], [scoped]]);
+    expect(nonQueryCalls(runtime.sendMessage).map(([value]) => value)).toEqual([
+      { type: RUNTIME_CAPTURE_MESSAGE, message: captured },
+      { type: RUNTIME_TOPOLOGY_SYNC_FRAME, panelSessionId, frame }
+    ]);
+    receive({ type: CONTENT_PANEL_ATTACHMENT, revision: 1, attached: false });
+    post(captured);
+    expect(direct.postMessage).toHaveBeenCalledTimes(4);
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(2);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(direct.disconnect).toHaveBeenCalledOnce();
+    post(captured);
+    expect(direct.postMessage).toHaveBeenCalledTimes(4);
+    expect(nonQueryCalls(runtime.sendMessage)).toHaveLength(2);
+  });
+
+  it("does not attach by tab ID alone or allow a page message to grant access", async () => {
+    const runtime = installRuntime(vi.fn());
+    await import("../src/content/content-script");
+    const direct = port();
+    const attach = { type: "attach", panelSessionId, documentKey: "other-document", origin: location.origin };
+    runtime.onConnect.addListener.mock.calls[0][0](direct);
+    post(attach);
+    direct.onMessage.addListener.mock.calls[0][0](attach);
+    expect(direct.disconnect).toHaveBeenCalledOnce();
+    post(captured);
+    expect(direct.postMessage).not.toHaveBeenCalled();
   });
 });

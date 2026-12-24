@@ -89,7 +89,7 @@ describe("credential-safe COMMAND state service reads", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it("fits the whole MCP budget with explicit field omissions and stable field counts", async () => {
+  it("fits the whole agent budget with explicit field omissions and stable field counts", async () => {
     const fields = Array.from({ length: 16 }, (_, index) => ({ name: `field-${index}`, state: "concrete", value: "x".repeat(800), certainty: "projected", provenance }));
     const { service } = fixture(result(fields));
     const response = await service.call("query_command_state", { ...args, maxBytes: 8192 }) as any;

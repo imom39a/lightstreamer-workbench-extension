@@ -198,14 +198,15 @@ if (scene === "workspace-context") {
 }
 if (scene === "agent-access") {
   const agentControl = document.querySelector(".workbench-react__agent-access");
-  if (!(agentControl instanceof HTMLButtonElement) || !agentControl.textContent?.includes("On")) {
-    throw new Error("Store-listing Agent access status did not render ready.");
+  if (!(agentControl instanceof HTMLButtonElement) || agentControl.textContent?.trim() !== "Agent access Off") {
+    throw new Error("Store-listing Agent access must start off.");
   }
   agentControl.click();
   await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
   const details = document.querySelector("#workbench-agent-access");
-  if (!(details instanceof HTMLDetailsElement) || !details.open) {
-    throw new Error("Store-listing Agent access setup did not open.");
+  if (!(details instanceof HTMLDetailsElement) || !details.open ||
+      details.querySelector("button")?.textContent?.trim() !== "Use browser agent") {
+    throw new Error("Store-listing Agent access did not show the browser opt-in.");
   }
   await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
 }

@@ -208,6 +208,11 @@ async function testFixture({ browserOnly = false } = {}) {
       await runFixtureSmokeTest();
     }
     await runFixtureBrowserTest(browserInput.environment);
+    // Exercise website sessions against the same official client while the
+    // fixture is live. A frozen release always supplies its verified archive.
+    await runProcess("npm", ["run", "agent:test:chrome-site", "--", "--official"], {
+      env: { ...browserInput.environment, LSEW_FIXTURE_URL: fixtureConfig().url }
+    });
     await runFixturePanelTest(browserInput.environment);
   } finally {
     try { await stopFixture({ quiet: true }); }

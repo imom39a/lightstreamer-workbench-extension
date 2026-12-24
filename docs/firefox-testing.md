@@ -11,7 +11,6 @@ Install the official desktop Firefox and the developer test dependencies:
 python3 -m venv .cache/firefox-tools
 .cache/firefox-tools/bin/python -m pip install -r scripts/firefox-requirements.txt
 npm ci
-npm run agent:build
 LSEW_ANALYTICS_DISABLED=1 npm run build:firefox
 ```
 
@@ -28,17 +27,23 @@ npm run test:firefox
 npm run fixture:stop
 ```
 
-The proof crosses stdio MCP, the companion, exact registered Firefox Origin,
-the shipped DevTools panel, IndexedDB and real page instrumentation. It checks
-scoped discovery/read budgets, duplicate Local Injection suppression, ordered
-Scenario Steps and Checkpoints, actual application DOM changes and revocation.
+The proof enables the private API in the shipped DevTools panel. It checks
+scoped discovery and read budgets, IndexedDB Evidence, duplicate Local Injection
+suppression, ordered Scenario Steps and Checkpoints, reviewed Server Injection,
+the application's DOM, revocation and JSON and HTML exports.
 
-The portable proof uses deterministic page messages through the real content
-bridge and extension, without Docker. It checks MCP startup, retained Evidence,
-restart and Off/On/Off behavior:
+To test the toolbar with DevTools closed, run
+`npm run agent:test:firefox-site -- --official` while the fixture is running.
+Run one official-client proof at a time because they share server state.
+
+The installed extension checks use deterministic page messages through real content
+scripts without Docker. The panel starts with access Off. The toolbar proof
+checks exact-origin permissions, navigation and revocation. Adding `--idle`
+also exercises an active session and a dormant background.
 
 ```sh
 LSEW_FIREFOX_EXTENSION_ONLY=1 npm run test:firefox
+npm run agent:test:firefox-site -- --idle
 ```
 
 For analytics consent, use fake ingestion configuration and the test's isolated
@@ -63,17 +68,17 @@ activation and restored checkbox focus; it does not prove the complete browser
 toolbar Tab order. Both consent choices are also checked after reopening
 Workbench, without a new request window or native prompt.
 
-Every run owns a fresh disposable Firefox profile and registered UUID mapping.
+Every run owns a fresh disposable Firefox profile.
 The privileged developer driver only observes/operates that test browser. Never
 point it at a personal profile, publisher account or production page. It does
-not change browser installation, user MCP settings or the normal Firefox profile.
+not change browser installation or the normal Firefox profile.
 
 `test-results/firefox*/` contains screenshots, browser diagnostics and result
 records. `LSEW_FIREFOX_ARTIFACTS` selects a separate output directory for each
-browser version. `LSEW_AGENT_TEST_CLI` selects the CLI installed from the exact
-npm release tarball rather than the local build.
+browser version. CI verifies and extracts the manifest-selected Firefox ZIP
+into a private directory for each proof.
 
-The companion CI workflow gates publication on Firefox stable on Windows,
+The extension release CI workflow gates publication on Firefox stable on Windows,
 macOS and Linux, plus the minimum version and both current ESR lines on Linux.
 Linux adds the official-client proof. Node 24 runs pinned `web-ext@10.7.0` lint;
 review vendor warnings with the submitted unminified source. Chrome's full panel,

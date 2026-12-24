@@ -9,7 +9,7 @@ Use this directory to open a specific Workbench guide. For an overview of the wo
 
 - [Local Injection]({{site}}docs/local-injection/) — deliver an Item Update to the inspected page.
 - [Server Injection]({{site}}docs/server-injection/) — review and send a Client Message.
-- [MCP setup]({{site}}docs/agent-access/) — connect an agent to an open Panel Session.
+- [Agent access]({{site}}docs/agent-access/) — allow a website or share an open panel in the browser-only build.
 
 ## Investigate and resolve
 

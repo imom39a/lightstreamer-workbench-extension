@@ -595,7 +595,8 @@ async function captureProduction(runningBrowser, scenario, productionOverride = 
   });
   page.on("pageerror", (error) => browserDiagnostics.push(`[pageerror] ${error.message}`));
   try {
-    const query = new URLSearchParams({ scenario: scenario.production.scenario, theme: scenario.theme });
+    // Match the connected session in the committed visual-regression matrix.
+    const query = new URLSearchParams({ scenario: scenario.production.scenario, theme: scenario.theme, agent: "ready" });
     if (scenario.production.storageMode) query.set("storage", scenario.production.storageMode);
     await page.goto(`http://127.0.0.1:${panelPort}/?${query}`, { waitUntil: "networkidle" });
     await page.locator('html[data-react-scene-ready="true"]').waitFor();

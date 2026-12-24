@@ -4,19 +4,17 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve, basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { createServer } from "node:http";
-import { proveAgentFixture, provePortableInspection, click as clickText } from "../support/workbench-agent-proof";
-import { createFirefoxOriginResolver } from "../../src/agent/companion/firefox-origins";
+import { proveAgentFixture, enableBrowserAgent, verifyBrowserTools, click as clickText } from "../support/workbench-agent-proof";
 import { type CdpRequestClient, evaluateRequestByValue as evaluate, waitForCondition } from "../support/chrome-extension-cdp";
 import { ANALYTICS_CLIENT_KEY, ANALYTICS_SESSION_KEY, ANALYTICS_PREFERENCE_KEY, ANALYTICS_MESSAGE } from "../../src/extension/analytics/events";
 
 const root = process.cwd();
 const artifacts = resolve(root, process.env.LSEW_FIREFOX_ARTIFACTS ?? "test-results/firefox");
-const registry = resolve(artifacts, "profile-registry");
 await mkdir(artifacts, { recursive: true });
 const python = process.env.LSEW_FIREFOX_PYTHON ?? resolve(root, ".cache/firefox-tools", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const binary = process.env.LSEW_FIREFOX_BINARY ?? (process.platform === "darwin" ? "/Applications/Firefox.app/Contents/MacOS/firefox" : process.platform === "win32" ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "/usr/bin/firefox");
 const driver = spawn(python, [resolve(root, "scripts/firefox-driver.py"), "--binary", binary, "--dist", resolve(root, process.env.LSEW_FIREFOX_DIST ?? "dist-firefox"),
-  "--artifacts", artifacts, "--profile-registry", registry, ...(process.env.LSEW_FIREFOX_HEADED === "1" ? ["--headed"] : [])], { stdio: ["pipe", "pipe", "inherit"] });
+  "--artifacts", artifacts, ...(process.env.LSEW_FIREFOX_HEADED === "1" ? ["--headed"] : [])], { stdio: ["pipe", "pipe", "inherit"] });
 let sequence = 0;
 const pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
 createInterface({ input: driver.stdout }).on("line", line => {
@@ -58,6 +56,22 @@ async function click(selector: string, target = "devtools_panel") {
   await command("mouse", {type: "mousePressed", target, ...point});
   await command("mouse", {type: "mouseReleased", target, ...point});
 }
+
+async function proveBrowserAgent(fixtureUrl: string) {
+  const panel = surface("devtools_panel");
+  const tabs = () => evaluate(surface("background"), "browser.tabs.query({}).then(tabs => tabs.map(({id, active}) => ({id, active})))");
+  const before = await tabs();
+  await enableBrowserAgent(panel, surface("page"));
+  await verifyBrowserTools(panel, fixtureUrl, true);
+  assert.deepEqual(await tabs(), before, "Direct access keeps the inspected tab active and opens no other tab.");
+  assert.equal(await evaluate(surface("page"), "typeof window.lightstreamerWorkbench"), "undefined");
+  await clickText(panel, "button", "Turn agent access off");
+  await waitForCondition(panel, "document.querySelector('.workbench-react__agent-access')?.textContent.trim() === 'Agent access Off'", "Firefox browser agent revocation");
+  assert.equal(await evaluate(panel, "typeof window.lightstreamerWorkbench"), "undefined");
+  await clickText(panel, "button", "Back to prior investigation");
+  console.log("Firefox direct browser agent passed. Same tabs, exact inspected page, retained Evidence and revocation verified.");
+}
+
 let fixtureServer: ReturnType<typeof createServer> | undefined;
 let frozenAnalytics: {configured:boolean;enabled:boolean;nativeConsent:boolean;externalProxyBlocked:boolean} | undefined;
 try {
@@ -301,11 +315,13 @@ try {
             item: { name: `cdp-same-tab-${suffix}`, position: 1 }, update: { fields: { value: `cdp-live-${suffix}` }, changedFields: { value: `cdp-live-${suffix}` } } } })}, "*")`);
       }
       await waitForCondition(surface("devtools_panel"), "document.body.innerText.includes('cdp-same-tab-four')", "Firefox IndexedDB Evidence");
-      await provePortableInspection(root, surface("devtools_panel"), fixtureUrl, { browser: "firefox", env: { LSEW_FIREFOX_PROFILES_DIR: registry }, firefoxOrigins: createFirefoxOriginResolver([registry]) });
+      await proveBrowserAgent(fixtureUrl);
     } else {
       const serverInjection = new URL(fixtureUrl).searchParams.has("server-injection");
-      await proveAgentFixture(root, surface("devtools_panel"), surface("page"), { browser: "firefox", env: { LSEW_FIREFOX_PROFILES_DIR: registry }, ...(serverInjection ? {fixtureItem:"scenario.server-injection",serverInjection:true} : {}) });
       const panelSurface=surface("devtools_panel");
+      await enableBrowserAgent(panelSurface, surface("page"));
+      await clickText(panelSurface, "button", "Back to prior investigation");
+      await proveAgentFixture(panelSurface, surface("page"), { browser: "firefox", ...(serverInjection ? {fixtureItem:"scenario.server-injection",serverInjection:true} : {}) });
       await click("button.workbench-react__agent-access");
       await clickText(panelSurface,"button","Export Scope…");
       await waitForCondition(panelSurface,"[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Download JSON' && !button.disabled)","prepared Firefox scoped export");
@@ -333,7 +349,6 @@ try {
     await command("screenshot",{name:"failure-consent.png",target:"consent"}).catch(()=>undefined);
     await command("screenshot", { name: "failure.png" }).catch(() => undefined);
     console.error("Panel failure state:", await command("evaluate", { expression: "document.body.innerText" }));
-    console.error("Identity fetch:", await command("evaluate", { expression: "(async () => { try { const response = await win.fetch('http://127.0.0.1:24817/identity'); return {status: response.status, text: await response.text()}; } catch(error) { return String(error); } })()" }).catch(error => String(error)));
     console.error("Browser diagnostics:", await command("chrome", { expression: "return Services.console.getMessageArray().map(message => message.message).filter(message => /WebSocket|127.0.0.1|moz-extension|Security|CORS|permission/i.test(message)).slice(-30);" }));
     throw error;
   }
@@ -365,9 +380,9 @@ try {
   await writeFile(resolve(artifacts,"close-history.json"),JSON.stringify({before:beforeClose.length,after:afterClose.length,erasureConfirmed:afterClose.length===0,...(guardedSweep?{guardedSweep}:{})},null,2)+"\n");
   await writeFile(resolve(artifacts, "result.json"), JSON.stringify({ browser: "firefox", browserVersion: started.version, extensionVersion: panel.version,
     result: "PASS",
-    mode: process.env.LSEW_FIREFOX_CONSENT_PROOF === "1" ? "analytics-consent" : extensionOnly ? "portable-mcp" : "official-client-mcp",
+    mode: process.env.LSEW_FIREFOX_CONSENT_PROOF === "1" ? "analytics-consent" : extensionOnly ? "extension-panel" : "official-client-panel",
     capture: extensionOnly ? "deterministic content bridge fixture" : "official Lightstreamer listener", storage: "IndexedDB",
-    ...(process.env.LSEW_FIREFOX_CONSENT_PROOF !== "1" ? {mcp: "stdio"} : {}), ...(frozenAnalytics?{frozenAnalytics}:{}), origin: panel.origin }, null, 2) + "\n");
+    ...(process.env.LSEW_FIREFOX_CONSENT_PROOF !== "1" ? {agent: "direct-panel"} : {}), ...(frozenAnalytics?{frozenAnalytics}:{}), origin: panel.origin }, null, 2) + "\n");
 } finally {
   await command("quit").catch(() => undefined);
   driver.stdin.end();

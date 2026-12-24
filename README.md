@@ -4,7 +4,7 @@ A developer-tools extension for Chrome and desktop Firefox applications that use
 
 Inspect clients, Sessions, Subscriptions, Item Updates, snapshots, COMMAND keys, and outbound Client Messages. Test updates with Local Injection or send reviewed Client Messages with Server Injection.
 
-[Install from Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Get started](https://imom39a.github.io/lightstreamer-workbench-extension/docs/getting-started/) · [MCP setup](https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
+[Install from Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Get started](https://imom39a.github.io/lightstreamer-workbench-extension/docs/getting-started/) · [Browser agent guide](docs/browser-agent.md) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
 
 ## Use Workbench
 
@@ -18,21 +18,37 @@ Capture is observational. Workbench does not create clients or subscribe for the
 
 ## Agent access
 
-The same MCP companion supports Chrome and Firefox on macOS, Windows, and Linux. Extension 2.0.9 uses [published lightstreamer-workbench-agent 0.1.8](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.1.8). It bounds serialized MCP replies to 8 KiB by default, supports larger responses up to 64 KiB where offered, and keeps cached Evidence out of operational status. Your agent app starts the companion. No hosted service or native installer is needed.
+The source build connects directly to a trusted browser agent. Access starts
+off. In a regular tab, click the Workbench icon, check the exact origin and
+choose **Allow on this website**. Ask your agent to start a session on that
+tab. DevTools can stay closed.
 
-Follow the [shared MCP setup guide](https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/).
-Use the [read contract](agent/READS.md) for scoped queries, summaries, and selected fields.
-See the [companion reference](agent/README.md) for local builds and migration.
+In Chrome, Codex with @Chrome can use Workbench's isolated script when the
+existing connection allows it to select that context. Desktop Firefox 140+
+requires privileged access to the extension background. Ordinary page controls
+cannot discover Workbench. See [how to install the optional skill and verify
+the browser connection](docs/browser-agent.md) and the [read contract](docs/agent-reads.md).
 
-Chrome and Firefox use the same extension version, 2.0.9, from one source revision on `main`, with separate store packages and reviews. Both were submitted on October 6, 2026 and are awaiting review. The first [Firefox AMO listing](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) is not publicly available yet. Companion 0.1.8 has its own npm version. See [release notes](https://imom39a.github.io/lightstreamer-workbench-extension/releases/) for publication status and the matching pair. Firefox supports desktop 140+ and regular browsing.
+Try the [Basic Chat Demo walkthrough](docs/browser-agent.md#try-the-basic-chat-demo)
+without posting to the chat. If an update interrupts the Chrome connection,
+[reconnect on the existing tab](docs/browser-agent.md#recover-after-a-chrome-extension-update)
+before considering a page reload.
+
+**Stop session** keeps permission for that origin in this profile.
+**Revoke access** removes it and ends all its website sessions. To share a
+separate, existing DevTools investigation, choose **Agent access → Use browser
+agent** in that panel.
+
+Check the [release notes](https://imom39a.github.io/lightstreamer-workbench-extension/releases/)
+for store availability. Earlier releases use a different connection.
 
 ## Data and safety
 
 - Use Workbench only on pages you have permission to inspect.
-- Each Panel Session owns temporary, rolling Event History. A new panel starts empty. Abnormal closure can leave residual data until cleanup.
+- Each website session and DevTools panel starts with its own empty, temporary Event History. Abnormal closure can leave residual data until cleanup.
 - Local Injection calls application listeners. It does not contact Lightstreamer Server, but listeners can trigger other actions.
 - Server Injection sends a real Client Message. Workbench does not automatically repeat an unknown result.
-- Agent access allows inspection and Local Injection without authentication. Requested Evidence can reach your model provider. Agent-prepared Server Injection requires a separate human approval of each exact Client Message.
+- Agent access allows inspection and Local Injection. The grant does not identify one agent. Requested Evidence can reach your model provider. Agent-prepared Server Injection requires a separate human approval of each exact Client Message.
 - Chrome configured builds enable usage analytics by default. Firefox also requires optional native consent, requested through a small permission window. Analytics excludes captured data. Turn it off under **More actions → Help & resources → Usage analytics**.
 
 Read [Privacy](https://imom39a.github.io/lightstreamer-workbench-extension/privacy/) before sharing data.

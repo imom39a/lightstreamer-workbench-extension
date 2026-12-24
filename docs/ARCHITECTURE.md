@@ -6,14 +6,14 @@ Chrome uses an MV3 service worker; Firefox uses a module background script. The
 background router, MAIN-world and isolated content scripts, panel and core remain
 shared. `scripts/extension-manifest.mjs` generates same-version manifests;
 `dist/` and `dist-firefox/` are separate browser packages. Firefox 140+ is desktop
-and regular browsing only. Its native data consent and MCP profile-Origin rules
+and regular browsing only. Its native data consent and browser access rules
 are recorded in [ADR 0017](adr/0017-support-firefox-with-shared-workbench-behavior.md).
 References below to the service-worker router also apply to Firefox's background
 script. Firefox's transient analytics permission window requests the native
 permission from a direct click in an ordinary extension page, because DevTools
 cannot request it and runtime messages do not transfer that gesture.
 
-The architecture is event-driven and split across Chrome extension execution contexts. Page-owned code is observed in the page `MAIN` world, Capture messages cross the isolated content-script boundary, the service worker routes them by inspected tab and Panel Session identity, and a framework-independent `WorkbenchRuntime` owns panel investigation state. React renders the Scoped Evidence Workspace from immutable runtime snapshots. Local Injection prefers a versioned MAIN-world capability and retains a compatibility relay. Server Injection uses a separate versioned MAIN-world capability invoked directly with `chrome.devtools.inspectedWindow.eval`; it has no relay fallback after a send may have started, because retrying through another path could duplicate server-side effects.
+The architecture is event-driven and split across Chrome extension execution contexts. Page-owned code is observed in the page `MAIN` world, Capture messages cross the isolated content-script boundary, the service worker routes them by inspected tab and Panel Session identity, and a framework-independent `WorkbenchRuntime` owns panel investigation state. React renders the Scoped Evidence Workspace from immutable runtime snapshots. Local Injection prefers a versioned MAIN-world capability and retains a compatibility relay. Server Injection uses a separate versioned MAIN-world capability invoked with `chrome.devtools.inspectedWindow.eval` in a panel or `chrome.scripting.executeScript` for a toolbar-reviewed send; it has no relay fallback after a send may have started, because retrying through another path could duplicate server-side effects.
 
 ## Contents
 
@@ -54,13 +54,14 @@ The project is designed around these concrete implementation goals:
 
 ## Runtime Contexts
 
-The extension runs in four active JavaScript contexts plus optional test fixtures:
+The following contexts share the extension runtime.
 
 | Context | Source | Built Output | Main Responsibility |
 | --- | --- | --- | --- |
 | Page `MAIN` world instrumentation | `src/injected/lightstreamer-instrumentation.ts`, `src/injected/client-message-delivery.ts` | `dist/injected/lightstreamer-instrumentation.js` | Wrap Lightstreamer constructors, client/subscription methods, subscription and Client Message listeners, WebSocket fallback, Local Injection capability, and exact-target Server Injection capability. |
-| Isolated content bridge | `src/content/content-script.ts` | `dist/content/content-script.js` | Forward page `postMessage` Capture events to the extension runtime while a DevTools panel is attached to the tab, always forward panel-scoped sync replies, and retain the internal compatibility relay for Local Injection delivery. It writes no marker into the inspected document. |
+| Isolated content bridge | `src/content/content-script.ts` | `dist/content/content-script.js` | Forward page `postMessage` Capture events to the extension runtime while a DevTools panel or an authorized agent session is attached to the tab, always forward panel-scoped sync replies, and retain the internal compatibility relay for Local Injection delivery. It writes no marker into the inspected document. |
 | Extension service worker | `src/extension/background.ts` | `dist/extension/background.js` | Register DevTools panel ports by `(tabId, PanelSessionId)` and broadcast unscoped live Capture to every panel for the tab while targeting sync and Injection results to one Panel Session; retain compatibility routing for Local Injection when direct inspected-page evaluation is unavailable. |
+| Extension toolbar | `src/extension/toolbar/` | `dist/extension/toolbar/index.html` | Allow or revoke an origin, stop a session and review exact Client Messages. |
 | DevTools page loader | `src/extension/devtools.ts` | `dist/extension/devtools.js` | Register the `Lightstreamer Workbench` DevTools panel. |
 | DevTools panel UI | `src/extension/panel/panel.tsx`, `src/extension/panel/workbench-runtime.ts`, `src/extension/panel/react/`, `src/extension/panel/bridge-client.ts`, `src/extension/panel/index.html` | `dist/extension/panel/index.js`, `dist/assets/index.css`, `dist/extension/panel/index.html` | Mount the React Scoped Evidence Workspace, own session history and investigation state, protect one Local or Server Injection Draft or one temporary Scenario, execute the selected delivery boundary, clear retired 0.1.x telemetry state, and expose first-party Help links. |
 
@@ -317,7 +318,7 @@ sequenceDiagram
 
 ### Panel Attachment Gating
 
-Instrumentation runs on every page, but live Capture is useful only while a DevTools panel is registered for the tab. The service worker therefore tells the tab's content scripts when its first panel registers and when its last panel unregisters, using `CONTENT_PANEL_ATTACHMENT` with a monotonically increasing `revision`. On load, and again when a page is restored from the back/forward cache, the content script asks with `RUNTIME_PANEL_ATTACHMENT_QUERY`. It keeps the newest revision it has seen and ignores older notifications or replies.
+Instrumentation runs on matching pages. An active website session sends live Capture on its dedicated port independently of panel attachment. The following rules govern the existing DevTools route. The service worker therefore tells the tab's content scripts when its first panel registers and when its last panel unregisters, using `CONTENT_PANEL_ATTACHMENT` with a monotonically increasing `revision`. On load, and again when a page is restored from the back/forward cache, the content script asks with `RUNTIME_PANEL_ATTACHMENT_QUERY`. It keeps the newest revision it has seen and ignores older notifications or replies.
 
 | Content script state | Unscoped live Capture | Panel-scoped Capture replay and topology sync frames |
 | --- | --- | --- |
@@ -1043,7 +1044,60 @@ Configured production builds enable analytics by default. The native preference 
 
 `src/extension/panel/legacy-storage.ts` enumerates extension-local storage on panel mount and removes the retired 0.1.x consent and client-identifier records by their scoped suffixes. It does not create or replace an identifier, and failure to access storage cannot prevent the panel from mounting. Theme preference remains unrelated and is preserved.
 
-Captured Evidence can leave the panel only through an explicit user-created scoped export or clipboard action. The structural export boundary excludes credentials, supports additional redactions, and contains no Client Message bodies. The bulk retained-Evidence copy always replaces Client Message bodies, processed responses, and denial text with redaction markers. Complete raw Evidence remains available only as a deliberate event-by-event local action. None of these actions uploads a document.
+Agent access lets a connected agent request redacted Evidence. The response can reach the agent's model provider. The Panel Session owns one agent service and one active grant. See [ADR 0016](adr/0016-panel-owned-agent-access.md) for website authorization and direct panel access.
+
+Each DevTools panel starts with agent access off. After the user selects **Use browser agent**, `panel/browser-agent-channel.ts` joins a single panel and agent to an in-memory router. It publishes `globalThis.lightstreamerWorkbench` only on the panel window. Browser automation targets that private extension frame. `agent/tool-client.ts` validates requests, cancels pending calls and enforces reply budgets. Revocation closes the channel, removes the API and invalidates retained handles. No background service, new tab or inspected-page integration is involved.
+
+### Authorized website sessions
+
+`extension/site-agent.ts` publishes the [browser interface](browser-agent.md)
+on the extension background. Only the packaged popup may change the exact
+origin allowlist in `chrome.storage.local` or approve a Client Message.
+Discovery probes isolated top-level content scripts with a deadline. It
+returns only regular tabs with a current grant. A fresh probe binds start to
+a tab, origin and random document key. Concurrent starts reuse one owner.
+The site connection uses the same service, in-memory router, tools and
+limits as direct panel access, with separate discovery and lifecycle calls.
+
+In Chrome, a debugger attached only to the application tab can select
+Workbench's isolated top-frame execution context. The content script
+exposes an asynchronous catalog and tool calls there. It uses private
+runtime messaging to wake the worker. The worker checks the extension ID,
+regular tab, active top frame, document identity and HTTP(S) origin from
+Chrome's message sender. It verifies the saved grant and probes the current
+document key. Discovery and session operations are restricted to that
+document even when several tabs share the grant. The website's MAIN world,
+page messages and DOM have no tool interface. Firefox uses the background
+view with the same session owner and permission rules.
+
+After an extension update, Chrome may retain a dead isolated world beside
+its replacement. The [Chrome context selector](../.agents/skills/lightstreamer-workbench/references/chrome-context.mjs)
+checks each matching unique context ID with read-only tab discovery.
+Two responding contexts are ambiguous. If no bridge responds, opening the
+toolbar once uses Chrome's temporary `activeTab` permission to restore the
+packaged scripts on the current top-level document. The first status request
+pins recovery to the browser's document ID. Normal polling and agent calls
+cannot trigger recovery. The MAIN script preserves existing instrumentation
+and the isolated script keeps one bridge per runtime. Reattachment neither
+grants access nor recreates a lost session.
+
+`extension/site-session.ts` runs a framework-independent Workbench runtime
+for that document with a fresh Panel Session ID, temporary journal and timer
+scheduler. The dedicated content-script port handles topology sync, live
+Capture and correlated Local Injection. The content script disconnects on
+pagehide. Periodic checks detect lost connections during idle sessions.
+Stopping, revoking or losing the document cancels outstanding calls, closes
+delivery and disposes the runtime. An abnormal background restart preserves
+only website authorization. The independent human panel retains its own
+history and visibility rules.
+
+A toolbar-approved Server Injection uses the current active-tab grant for
+a fixed origin-checked MAIN-world call. Both browsers receive the same
+serialized Draft to preserve null fields. The existing page bridge checks
+the epoch, Client and Session. Both execution contexts share receipt handling
+and never automatically retry an uncertain send.
+
+Users can also share Evidence through a scoped export or clipboard action. The structural export boundary excludes credentials, supports additional redactions, and contains no Client Message bodies. The bulk retained-Evidence copy always replaces Client Message bodies, processed responses, and denial text with redaction markers. Complete raw Evidence remains available only as a deliberate event-by-event local action. None of these actions uploads a document.
 
 ## Lightstreamer Fixture
 

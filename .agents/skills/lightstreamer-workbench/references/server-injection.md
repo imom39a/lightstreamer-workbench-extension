@@ -8,7 +8,9 @@ Read the tool schemas for the current arguments.
    message with `prepare_server_injection`, a stable `requestId`, and the
    intended send options. Read the visible review and returned token.
 2. Ask the human to review and approve the exact message, Client, Session,
-   sequence, timeout and enqueue choice in Workbench. The agent interface
+   sequence, timeout and enqueue choice. For a website session, the human
+   opens the Workbench icon on that tab. For a shared DevTools investigation,
+   the human reviews the request in that panel. The agent interface
    cannot grant this approval. Browser automation must not approve a real send
    on the human's behalf.
 3. Execute with the returned token and original request id after approval.

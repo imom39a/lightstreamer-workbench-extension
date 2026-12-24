@@ -172,7 +172,7 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
         const continued = agentToolResultBytes({ ...metadata, evidence: [], nextCursor: CURSOR_PLACEHOLDER });
         let rowBytes = 0;
         return (record: DeterministicEvidenceRecord, hasMore: boolean) => {
-          // Measure both MCP copies, including escaping. Each separator contributes
+          // Measure both copies, including escaping. Each separator contributes
           // one comma to each copy. The final fit below also covers older adapters.
           if (rowBytes) rowBytes += 2;
           rowBytes += agentToolResultBytes([project(record)]) - EMPTY_ARRAY_BYTES;

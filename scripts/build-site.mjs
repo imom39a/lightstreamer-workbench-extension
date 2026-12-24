@@ -18,11 +18,11 @@ const projectRoot = resolve(import.meta.dirname, "..");
 const outputRoot = resolve(projectRoot, "site-dist");
 const contentRoot = resolve(projectRoot, "site/content");
 const pages = [
-  page("index.md", "index.html", "Lightstreamer Workbench", "Inspect Lightstreamer activity and test Item Updates or Client Messages in Chrome DevTools.", "home"),
+  page("index.md", "index.html", "Lightstreamer Workbench", "Inspect Lightstreamer activity in Chrome or Firefox and test Item Updates or reviewed Client Messages.", "home"),
   page("docs/index.md", "docs/index.html", "Documentation", "Install Lightstreamer Workbench and learn how to inspect Lightstreamer activity.", "docs"),
   page("docs/developer-guide.md", "docs/developer-guide/index.html", "Inspect activity", "Use Workbench to capture, inspect, diagnose, and test Lightstreamer activity.", "docs"),
   page("docs/getting-started.md", "docs/getting-started/index.html", "Getting started", "Install Workbench, open its DevTools panel, and capture your first Lightstreamer session.", "docs"),
-  page("docs/agent-access.md", "docs/agent-access/index.html", "Agent access", "Connect an MCP client to a Workbench panel and inspect Evidence or prepare deliberate Local Injection.", "docs"),
+  page("docs/agent-access.md", "docs/agent-access/index.html", "Agent access", "Allow a trusted browser agent on one website or share an existing Workbench DevTools investigation.", "docs"),
   page("docs/workspace.md", "docs/workspace/index.html", "The Workbench workspace", "Use Runtime Scope, Ordered Evidence, and Context in one workspace.", "docs"),
   page("docs/evidence.md", "docs/evidence/index.html", "Ordered Evidence", "Filter, find, select, freeze, and inspect retained Lightstreamer Evidence.", "docs"),
   page("docs/command-state.md", "docs/command-state/index.html", "Debug COMMAND lifecycles", "Trace COMMAND operations, inspect Fields, and review lifecycle diagnostics.", "docs"),
@@ -32,7 +32,7 @@ const pages = [
   page("docs/troubleshooting.md", "docs/troubleshooting/index.html", "Troubleshooting", "Resolve missing Capture, limited coverage, retired targets, and storage fallback.", "docs"),
   page("docs/faq.md", "docs/faq/index.html", "Frequently asked questions", "Answers about supported clients, Capture, COMMAND state, Local Injection, and storage.", "docs"),
   page("roadmap.md", "roadmap/index.html", "Roadmap", "Planned work for Lightstreamer Workbench.", "page"),
-  page("releases.md", "releases/index.html", "Release notes", "Extension and MCP companion versions, features, and installation links.", "page"),
+  page("releases.md", "releases/index.html", "Release notes", "Chrome and Firefox release history, features, and installation links.", "page"),
   page("support.md", "support/index.html", "Support", "Get help, report a bug, request a feature, or ask a question.", "page")
 ];
 /** @type {Array<[string, Array<[string, string]>]>} */

@@ -1,28 +1,33 @@
 ---
 name: lightstreamer-workbench
-description: Answer questions about captured Lightstreamer data using Workbench, discover unfamiliar Subscriptions and field shapes, reproduce Item Updates locally, and verify the inspected application's response.
+description: Connect to Lightstreamer Workbench on a toolbar-authorized Chrome tab or in Firefox, investigate captured Lightstreamer data, discover Subscriptions, reproduce Item Updates locally, and verify the application's response.
 ---
 
 # Lightstreamer Workbench
 
-Use Workbench's MCP tools for captured Lightstreamer Evidence and Local Injection.
-Use the available browser automation tool for the application's DOM, screenshots,
-console and network behavior. Workbench delivery and application behavior are
-separate observations.
-
-Use only tools listed by the connected Panel Session's `get_status.capabilities`.
-The investigation and candidate-validation workflow needs compatible extension
-and companion builds. Installing a newer companion does not update the extension.
+Use Workbench's tools to inspect captured Lightstreamer Evidence, reproduce
+Item Updates locally and prepare reviewed Client Messages. Read the
+[connection procedure](references/connection.md) before making calls. Use
+the agent's existing browser access. Never authorize a site or approve a
+Client Message for the user. Ordinary page controls cannot discover the tools.
 
 ## Connect and identify
 
-Call `list_panel_sessions`, then `get_status` for the intended Panel Session.
-Match the exact browser connection and inspected tab; browser tab ids are not
-interchangeable across browsers or browser tools. Resolve ambiguous tabs before
-injecting. Inspect `get_status` capabilities instead of assuming tools are enabled.
-If disconnected, read [connection.md](references/connection.md).
+- For a toolbar-authorized Chrome website, use the [isolated tab connection](references/connection.md#chrome-application-tab)
+  with a verified Workbench extension ID. A privileged debugger can also
+  access the extension background in Chrome or desktop Firefox. Call
+  `list_authorized_tabs` and `start_session` with the exact tab ID and origin.
+  Leave DevTools closed.
+- For an existing investigation shared through **Use browser agent**, target
+  the Workbench DevTools frame and use `list_panel_sessions`. This history
+  is separate from website sessions.
 
-Reuse the verified panel and Scope during a stable investigation. Recheck
+Use `get_status` with the returned `panelSessionId`. Match the exact browser
+and inspected tab. Resolve ambiguity before acting. Check the live
+`get_status.capabilities`. Use browser automation separately to observe the
+application's DOM, screenshots, console and network behavior.
+
+Reuse the verified session and Scope during a stable investigation. Recheck
 after navigation, reconnect, access changes or a stale target. For a known
 item, call `search_scope` directly with `kind:"item"`. Verify the exact label
 and ancestors. Resolve ambiguity with the direct `parentScopeId`. Browse
@@ -41,8 +46,7 @@ from code, an application guide or a focused user question; never guess a key
 convention or model from an unrelated application.
 
 For efficient reads, check `get_status.readContract.version === 2`. If missing,
-report the incompatible connection and use matching extension/companion builds;
-do not substitute an exhaustive event scan for unavailable query capabilities.
+report the missing capability. Avoid an exhaustive event scan.
 
 Start from the smallest relevant `scopeId`. Fresh Evidence queries require that
 Scope or explicit `within:"page"` / `within:"current-investigation"`; the latter
@@ -61,7 +65,7 @@ Choose the smallest read that answers the question.
 - Reuse returned fields and identities for answers or preparation. Call
   `get_evidence` by exact identity only for missing detail.
 
-Stop when answered. The default 8 KiB covers both MCP representations.
+Stop when answered. The default 8 KiB covers both `content` and `structuredContent`.
 On `RESULT_BUDGET_EXCEEDED`, narrow fields or use a measured `maxBytes`
 suggestion when supplied. A page can be shorter than `limit`. Continue only
 as needed with `panelSessionId` and `cursor` alone. Start fresh on expiry or

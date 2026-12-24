@@ -39,4 +39,4 @@ An application-owned guide can cache what code and Evidence established:
 
 Keep this guide in the application repository and point to it from that
 repository's agent instructions or Kiro steering. Cache verified application
-rules there; use the installed Workbench skill for the generic MCP workflow.
+rules there; use the installed Workbench skill for the generic Workbench workflow.

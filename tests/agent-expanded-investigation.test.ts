@@ -4,10 +4,8 @@ import { createWorkbenchRuntime, type WorkbenchRuntime } from "../src/extension/
 import { createInMemoryEventHistory } from "../src/core/event-history-authoritative";
 import type { LightstreamerEventEnvelope } from "../src/core/event-envelope";
 import { agentToolResultBytes } from "../src/agent/tool-result";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createMcpServer } from "../src/agent/companion/mcp";
-import type { CompanionChannel } from "../src/agent/portable-channel";
+import { checkedBrowserClient } from "./support/browser-agent-client";
+import type { BrowserChannel } from "../src/agent/browser-channel";
 
 const runtimes: WorkbenchRuntime[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(runtimes.splice(0).map(runtime => runtime.disposeAndWait())); });
@@ -134,20 +132,18 @@ describe("expanded generic agent investigation", () => {
     await expect(call("generate_agent_candidates", { ...options, key: "third" })).rejects.toThrow("key or keys");
     expect(runtime.agent!.local().draft).toBeNull(); expect(runtime.agent!.scenario()).toBeNull(); expect(execute).not.toHaveBeenCalled();
   });
-  it("validates actual new-tool results through the MCP SDK output schemas", async () => {
+  it("validates actual new-tool results through the browser output schemas", async () => {
     const { call, evidence } = await fixture();
     const item = (await call("list_scope", { limit: 100, maxBytes: 65536 })).nodes.find((node: any) => node.kind === "item");
     const target = { scopeId: item.id, pageEpoch: "epoch", projection: "observed-server", item: { name: "rows", position: 1 }, fields: ["qty"] };
     let receive: (message: Record<string, unknown>) => void = () => {};
-    const channel: CompanionChannel = {
+    const channel: BrowserChannel = {
       send(message) {
         if (!message.id || typeof message.name !== "string") return;
         void call(message.name, message.args as Record<string, unknown>).then(result => receive({ id: message.id, result }), error => receive({ id: message.id, error: String(error) }));
       }, onMessage(callback) { receive = callback; }, onClose() {}, close() {}
     };
-    const server = createMcpServer(channel), client = new Client({ name: "expanded-real-output-contract", version: "1" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const client = checkedBrowserClient(channel);
     try {
       const inputs: Record<string, Record<string, unknown>> = {
         query_command_state: { ...target, key: "row" }, query_command_rows: { ...target, limit: 1 }, query_command_keys: { ...target, keys: ["row", "unknown"] },
@@ -156,11 +152,11 @@ describe("expanded generic agent investigation", () => {
         generate_agent_candidates: { pageEpoch: "epoch", base: { evidence }, keys: ["one", "two"], commands: ["ADD", "UPDATE", "DELETE"], assignments: { qty: [3] } }
       };
       for (const [name, input] of Object.entries(inputs)) {
-        const result = await client.callTool({ name, arguments: { ...input, panelSessionId: "panel", maxBytes: 65536 } });
+        const result = await client.callTool(name, { ...input, panelSessionId: "panel", maxBytes: 65536 });
         expect(result.isError, name).not.toBe(true);
         expect(result.structuredContent, name).toBeDefined();
         expect(new TextEncoder().encode(JSON.stringify(result)).byteLength, name).toBeLessThanOrEqual(65536);
       }
-    } finally { await client.close(); await server.close(); }
+    } finally { channel.close(); }
   });
 });

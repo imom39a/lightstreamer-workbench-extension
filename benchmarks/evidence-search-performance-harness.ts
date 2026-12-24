@@ -181,7 +181,7 @@ async function run(adapter: Adapter, samples: number, retainedCount?: number, li
       });
       assert(continuation.find?.total === count && continuation.find.hasMore === true && continuation.find.results?.length === 7, "Result continuation must have bounded output and a complete count");
       assert(continuation.find.results[0]?.identity.sequence === count - 9 && continuation.find.results.at(-1)?.identity.sequence === count - 3, "Result continuation must reach late Evidence beyond 1,000 matches");
-      assert(continuation.find.page === undefined && continuation.find.match?.payload === undefined, "Companion-style search must omit reveal windows and unrequested payloads");
+      assert(continuation.find.page === undefined && continuation.find.match?.payload === undefined, "Browser agent search must omit reveal windows and unrequested payloads");
 
       // A literal Find can begin and end inside words and cross normalized
       // whitespace. Exercise that path across every retained row as well as

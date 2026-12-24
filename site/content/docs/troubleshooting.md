@@ -1,24 +1,27 @@
 ## No Lightstreamer activity appears
 
-1. Confirm that the page uses the official Lightstreamer Web Client.
-2. Open Workbench in Chrome or Firefox developer tools.
-3. Check **Capture** and **Coverage**.
-4. Select Page Scope.
-5. Clear the active Filter.
-6. Reload the page.
+Confirm the page uses the official Lightstreamer Web Client. Check **Capture** and **Coverage** in the session you are investigating.
 
-If Coverage is limited, follow the displayed recovery action. Missing Evidence does not prove that an event did not occur.
+- **Website session** — Ask the agent to [verify the tab and session]({{site}}docs/agent-access/#check-the-connection) and check for new activity. A page can display updates that arrived before Capture began. Opening DevTools creates a separate history.
+- **DevTools panel** — Select Page Scope and clear the active Filter. If Coverage is limited, follow the displayed recovery action.
+
+Missing Evidence does not prove that an event did not occur. Reloading ends a website session. Save any work before reloading to capture a missing client from startup.
 
 ## Extension context invalidated
 
-This can occur after an extension update or reload. The open page can still contain the previous content script.
+After an extension update or reload, an open tab can still contain an old Workbench script.
 
-1. Reopen DevTools.
-2. Reload the inspected page to attach a fresh bridge.
+1. In Chrome, ask the agent to refresh its list of isolated contexts and check each trusted Workbench context in the top frame. It should continue only if exactly one live context reports the intended authorized tab and origin.
+2. If all contexts are invalid, open the **Lightstreamer Workbench** toolbar icon once on that tab. Codex can open it when supported. Chrome repairs the connection in place using the existing permission. No page reload or setup change is needed.
+3. Ask the agent to [check the connection]({{site}}docs/agent-access/#check-the-connection) again. If the website needs permission, review the exact origin yourself before allowing it. Never repeat an Injection after a lost reply.
+
+If the app started before you first installed Workbench, some existing clients may be missing. Save your work before reloading to capture them from startup. Reloading ends the current session.
+
+For a disconnected DevTools panel, reopen DevTools. In Firefox, reload the inspected page to attach a fresh bridge.
 
 For an unpacked build, keep Developer mode enabled in `chrome://extensions`.
 
-Firefox temporary developer installs use `about:debugging#/runtime/this-firefox` and disappear when Firefox exits. Regular users should use the signed Mozilla Add-ons release once available.
+Firefox temporary developer installs use `about:debugging#/runtime/this-firefox` and disappear when Firefox exits. Regular users should use the signed Mozilla Add-ons release.
 
 ## Older Evidence is missing
 
@@ -40,13 +43,11 @@ Check Notifications for the cause. Restore IndexedDB before opening a new panel.
 
 Retired objects remain available for inspection but cannot receive Local Injection.
 
-## An MCP agent cannot find a panel
+## An agent cannot find Workbench
 
-Use the [connection checks]({{site}}docs/agent-access/#check-the-connection). Confirm that the agent app starts the MCP server and the intended Workbench panel is open.
+Check the build, profile, exact origin and [browser connection]({{site}}docs/agent-access/#check-the-connection). Ordinary page access cannot discover the tools. Chrome needs access to the verified isolated Workbench context or extension background. Firefox needs privileged add-on background access. The optional skill explains the connection.
 
-If **Agent access and setup** is missing, install a [matching packaged extension]({{site}}docs/agent-access/#install-a-matching-extension). If you loaded that download unpacked, use its Chrome-assigned ID in the npm setup command.
-
-For Firefox, use companion 0.1.8 or later with the approved add-on ID. The same companion handles Chrome and Firefox panels; select the exact `panelSessionId` when several are open. A nonstandard Firefox profile registry location may need `LSEW_FIREFOX_PROFILES_DIR` in the MCP environment. See [MCP setup]({{site}}docs/agent-access/).
+If the agent needs an open panel's history, choose **Agent access → Use browser agent** in that panel. The debugger must be able to select the panel frame. Website sessions have separate history.
 
 ## The interface differs from this guide
 

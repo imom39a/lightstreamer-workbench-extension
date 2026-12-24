@@ -14,7 +14,7 @@ export function createScopeHandlers(context: AgentServiceContext): AgentToolHand
       const prepared = state.prepared;
       return { protocolVersion: AGENT_PROTOCOL_VERSION, readContract: AGENT_READ_CONTRACT, responseContract: AGENT_RESPONSE_CONTRACT, panelSessionId, permission: permission(), ...projectAgentStatus(runtime.status()),
         serviceCapacity: { operations: { limit: 256, remaining: Math.max(0, 256 - requests.size), emergencyPauseStop: 2 }, documents: { limit: 128, remaining: 128 - documentRequests.size, byteLimit: 8 * 1024 * 1024, bytes: state.documentRequestBytes }, waits: { limit: 4, remaining: 4 - waits.size }, documentPreparing: state.busy, document: prepared ? { kind: prepared.kind, consumed: prepared.consumed, unchanged: prepared.fingerprint === fingerprint(prepared.kind === "scenario") } : null },
-        capabilities: AGENT_TOOLS.filter(tool => !["list_panel_sessions", "get_pairing_requests", "confirm_pairing"].includes(tool.name) && (!tool.mutation || permission() === "local") &&
+        capabilities: AGENT_TOOLS.filter(tool => tool.name !== "list_panel_sessions" && (!tool.mutation || permission() === "local") &&
           (!(["recover_agent_document", "recover_server_injection"].includes(tool.name)) || permission() === "local") &&
           (tool.name !== "validate_agent_candidate" || typeof runtime.validateCandidate === "function") &&
           (tool.name !== "prepare_scenario" || typeof runtime.prepareScenarioPlan === "function") &&

@@ -13,6 +13,20 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
+## Unreleased browser access changes
+
+The extension icon now stores exact-origin website permissions in the current
+profile. Authorized browser agents can start a session without opening DevTools.
+In DevTools a developer can instead enable direct agent access for one panel.
+Panel access starts Off. Previous stdio configurations no longer connect to
+this build. See [browser agent setup](docs/browser-agent.md) for migration.
+
+The toolbar lets users stop a session, revoke an origin or review one Client
+Message. The extension uses `activeTab` and `scripting` for reviewed delivery
+and removes the previous loopback connection. This adds no persistent host
+permissions or analytics categories. Review both store disclosures and
+[Privacy](PRIVACY.md) before publishing.
+
 ## Local Package
 
 Run the full local gate and create the Web Store ZIP:
@@ -85,20 +99,19 @@ route. Keep Chrome and Firefox upload/submission steps separate. Record
 submission, review, signing, and public availability separately for each store;
 an uploaded or submitted package is not yet a public release.
 
-## Pinned browser and MCP candidate
+## Pinned browser candidate
 
-`.github/workflows/agent-companion.yml` prepares one source-pinned candidate and
-verifies it before any publication. The workflow filename and `npm` environment
-remain unchanged because npm trusted publishing is bound to them. PR and push
-runs verify only. Manual dispatch defaults all three channel inputs to **false**;
-merging or changing a repository variable never publishes a package.
+`.github/workflows/extension-release.yml` prepares one candidate from a verified
+commit. Pull requests and pushes run verification only. Manual dispatch defaults
+both publication inputs to **false**. Check that repository protections require
+the **Extension verification result** check when migrating the workflow.
 
 On a manual run, enter the full approved `expected_source` commit. Publication
-requires `main`, that exact checked-out `GITHUB_SHA`, all full release gates and
-explicit `publish_chrome`, `publish_firefox` and/or `publish_npm` intent. Browser
-versions must match `package.json` and `public/manifest.json`. Bump both before a
-new store release; a matching remote version alone cannot prove which bytes were
-submitted. The companion keeps its independent version sequence. Review
+requires `main`, that exact checked-out `GITHUB_SHA`, all release gates and
+explicit `publish_chrome` or `publish_firefox` intent for each selected store.
+Versions must match `package.json` and `public/manifest.json`. Bump both before
+a new store release. A matching remote version alone cannot prove which bytes
+were submitted. Review
 [the Firefox submission metadata](store-listing/firefox-submission.json), update
 its release/reviewer notes for the candidate, and commit it before dispatch. An
 alternative committed JSON path inside the checkout can be supplied through
@@ -107,8 +120,8 @@ Apache-2.0 license; submission verifies the returned license slug as well as the
 release and reviewer notes.
 
 The first package job freezes the Chrome ZIP, Firefox ZIP, paired Firefox reviewer
-source, npm tarball, selected companion version plan and exact submission notes
-**before** the heavy gates. `release-manifest.json` v2 binds their filenames,
+source and exact submission notes
+**before** the heavy gates. `release-manifest.json` v3 binds their filenames,
 byte sizes, SHA-256, browser identities, versions, source commit, analytics build
 mode and per-channel intent. The extension packages stay separate inside the
 same downloadable bundle. No upload command chooses a latest local ZIP.
@@ -142,9 +155,9 @@ all selected channels. Existing change-aware aggregate checks remain required.
 
 `workbench-frozen-release-<run-id>` preserves `release-bundle.zip` for 90 days,
 including when later checks fail. A successful platform gate also exposes
-`workbench-mcp-release-bundle-<attempt>`. `workbench-agent-npm` remains available
-for manual companion consumers. The bundle is `prepared-unpublished`; store and
-npm outcomes live in separate channel receipts.
+`workbench-release-bundle-<attempt>`. The bundle is `prepared-unpublished`.
+Each store has an independent receipt. Complete any historical release recovery
+from the exact workflow and source revision that produced its manifest.
 
 ## Automated channel setup and submission
 
@@ -158,7 +171,6 @@ The workflow needs read-only Actions access for same-run artifact/job recovery.
 | Repository ingestion secrets | `VITE_LSEW_GA_MEASUREMENT_ID`, `VITE_LSEW_GA_API_SECRET`; these values are intentionally extractable from the store build/source. Debug is forced off. |
 | `chrome-store` environment | Variable `CWS_RESOURCE=publishers/PUBLISHER_ID/items/kfpgbhfphbhkebglopimjhfnnmbifocf`; secret `CWS_ACCESS_TOKEN` for a scoped short-lived OAuth token, or `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` for the documented refresh flow. |
 | `firefox-store` environment | AMO API key issuer `AMO_API_KEY` and signing secret `AMO_API_SECRET` from the maintainer's Mozilla publisher account. The permanent existing add-on is `lightstreamer-workbench@imom39a`; create/review the account and accept binding agreements manually. |
-| `npm` environment | Existing npm trusted publisher for this repository, `agent-companion.yml` and environment `npm`; no npm token. The publish job uses Node 24/npm with `id-token: write` and publishes the exact tarball with provenance and scripts disabled. |
 
 Keep Google/Mozilla credentials out of CLI arguments, checked-in files, logs and
 artifacts. Google publisher membership and the Chrome Web Store API scope remain
@@ -167,16 +179,13 @@ or a configured short-lived identity path over pasting a token that will expire
 while the full gates run. The adapter's refresh credentials are sent only to
 Google's OAuth endpoint, through environment variables. See [Chrome publishing
 API](https://developer.chrome.com/docs/webstore/api), [Mozilla API
-authentication](https://mozilla.github.io/addons-server/topics/api/auth.html),
-[Mozilla add-on APIs](https://mozilla.github.io/addons-server/topics/api/addons.html)
-and [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+authentication](https://mozilla.github.io/addons-server/topics/api/auth.html) and
+[Mozilla add-on APIs](https://mozilla.github.io/addons-server/topics/api/addons.html).
 
 Chrome uses the v2 exact media upload, fetchStatus and default public-review
 publish requests. Firefox uses the v5 existing-add-on **listed** upload and
 validation flow, creates one version with its exact paired reviewer source, and
-PATCHes translated release notes separately. npm verifies exact registry
-name/version and SHA-512 integrity, and rejects a differing `gitHead` when the
-registry provides it. Each stage persists a JSON receipt
+PATCHes translated release notes separately. Each stage persists a JSON receipt
 before and after a mutation, and `always()` uploads preserve partial outcomes.
 Receipt states distinguish prepared, uploaded, submitted, under review,
 approved/signed and publicly available. Submission success is not public release.
@@ -186,8 +195,7 @@ indefinitely.
 ## Retrying and reconciling a pinned run
 
 Use **rerun failed jobs** or **rerun all jobs on the original run**. A whole-run
-retry restores the first-attempt candidate and selected npm version; it does not
-rebuild the browser packages or allocate a patch. Receipt artifacts are named
+retry restores the original frozen bytes. Receipt artifacts are named
 `workbench-release-receipt-<channel>-<attempt>`. Each publisher job restores the
 latest prior receipt for its channel, checks manifest/source/intent and remote
 state before any mutation, and preserves the other channels. A lost/expired
@@ -206,11 +214,8 @@ node scripts/release.mjs reconcile --channel chrome --manifest release/frozen/re
 Supply the original run identity and source context (`GITHUB_RUN_ID`,
 `GITHUB_RUN_ATTEMPT`, `GITHUB_SHA`, `GITHUB_REF=refs/heads/main`,
 `GITHUB_EVENT_NAME=workflow_dispatch`) and environment-only channel credentials.
-This reads remote state and updates the local receipt; it cannot authorize a new
-version or recover unknown acceptance by guessing. A newer dispatch cannot
-publish an older tarball by replacing `GITHUB_SHA`: npm provenance must identify
-the run's actual source. Start a new candidate only for a deliberately approved
-source/version, not as a retry workaround.
+This reads remote state and updates the local receipt. A new dispatch requires
+its own approved source and version.
 
 Chrome's public API does not expose the uploaded ZIP digest or a durable upload
 ID. Its matching version is insufficient for byte equivalence; retry relies on
@@ -219,15 +224,10 @@ repackages/signs the submitted archive, so its signed file hash differs from the
 unsigned frozen ZIP. Accepted upload UUID, version/file identity and exact source
 pairing establish the chain; signed output and unsigned input hashes remain
 separate. A failed notes PATCH can be retried against the known version without
-another upload or version creation. Unknown acceptance stays blocked. npm
-registry integrity provides an independent exact-tarball proof, and an unpublish
-tombstone still reserves a version. See the [npm unpublish
-policy](https://docs.npmjs.com/policies/unpublish/).
+another upload or version creation. Unknown acceptance stays blocked.
 
-The first companion package, `lightstreamer-workbench-agent@0.1.0`, was published
-on September 28, 2026. The old repository-wide `AGENT_NPM_PUBLISH_ENABLED` switch
-is removed; it no longer controls publication. The first Firefox manual route
-and submission record below remain historical guidance.
+The records below describe earlier releases. Their companion packages, versions
+and publication procedures are historical.
 
 ## Version 2.0.11 reliability release — preparation, November 30, 2026
 

@@ -121,7 +121,7 @@ describe("compact public agent reads", () => {
     expect(result.evidence[0].fields.deep).toMatchObject({ state: "redacted", redactedValue: expect.stringContaining("OMITTED:deeply-nested-data") });
     expect(JSON.stringify(result)).not.toContain("credential-marker");
   });
-  it("pages every matching record within the whole MCP result budget and counts distinct keys", async () => {
+  it("pages every matching record within the whole agent result budget and counts distinct keys", async () => {
     const service = await fixture(Array.from({ length: 40 }, (_, index) => item(index + 1, `row-${index % 3}`)));
     const call = (name: string, args: Record<string, unknown>) => service.call(name, { panelSessionId: "panel", ...args }) as Promise<any>;
     const keys: string[] = [];

@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { prepareFirefoxTestInput } from "./browser-test-input.mjs";
 
 if (process.argv.includes("--help")) {
-  console.log("Usage: npm run test:firefox\nRuns the real Firefox DevTools and MCP fixture proof. Requires built dist-firefox, the official fixture server, Firefox and marionette-driver. See docs/firefox-testing.md.");
+  console.log("Usage: npm run test:firefox\nRuns the real Firefox DevTools and browser agent fixture proof. Requires built dist-firefox, the official fixture server, Firefox and marionette-driver. See docs/firefox-testing.md.");
 } else {
   const input = await prepareFirefoxTestInput({ rootDir: process.cwd() });
   try {

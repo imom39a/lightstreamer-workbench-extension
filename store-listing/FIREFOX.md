@@ -1,9 +1,15 @@
-# Firefox listing: 2.0.11 submitted, awaiting review
+# Firefox listing
+
+The description, reviewer guidance and [submission metadata](firefox-submission.json)
+are drafts for the browser-only source build. The package names and release
+records below refer to earlier versions.
+
+## Version 2.0.11 submission record
 
 Version **2.0.11** contains reliability fixes for Capture, Event History, and
 panel reconnection. Permissions, host access, native data categories, consent
 controls, and analytics behavior are unchanged from 2.0.10. Release and reviewer
-notes are in [firefox-submission.json](firefox-submission.json). Submitted
+notes are in the [frozen submission metadata](https://github.com/imom39a/lightstreamer-workbench-extension/blob/b48e7f024e97c9380dc394c2401eac749f62355c/store-listing/firefox-submission.json). Submitted
 December 1, 2026, from frozen source `b48e7f024e97c9380dc394c2401eac749f62355c`,
 the same as Chrome 2.0.11. Public availability is recorded in RELEASE.md once
 Mozilla approves it.
@@ -55,7 +61,7 @@ this listing check does not add signed-install verification evidence.
 ```text
 Lightstreamer Workbench adds a developer-tools panel for applications using the official Lightstreamer Web Client.
 
-The store data categories describe information Workbench can handle inside inspected application payloads. Captured values can contain personal, health, financial, authentication, communication, or location information. Each category may be absent from an individual Panel Session. Workbench does not request access to the browser's history database or device location. Inspected URLs and application location values can still be part of the debugging data. Captured Evidence is excluded from usage analytics and is not sent to the maintainers. Requested MCP data can reach your configured model provider.
+The store data categories describe information Workbench can handle inside inspected application payloads. Captured values can contain personal, health, financial, authentication, communication, or location information. Each category may be absent from an individual Panel Session. Workbench does not request access to the browser's history database or device location. Inspected URLs and application location values can still be part of the debugging data. Captured Evidence is excluded from usage analytics and is not sent to the maintainers. Evidence requested by an agent can reach its model provider.
 
 Inspect clients, Sessions, Subscriptions, listeners, Item Updates, snapshots, COMMAND key lifecycles, and outbound Client Messages. Select Runtime Scope, read Ordered Evidence, and inspect complete Context. Find, Filter, Capture, Coverage, and Live/Frozen investigation work independently.
 
@@ -63,11 +69,13 @@ Create protected Local Injection Drafts from captured updates or live COMMAND ta
 
 Review Server Injection Client Messages and every send argument before one deliberate call through the page-owned client's current Session. This does not create an inbound Server Update. Processed describes the message outcome, not a downstream business effect. Unknown outcomes are never retried automatically.
 
-Optionally connect the local npm MCP companion, lightstreamer-workbench-agent 0.1.8. One companion serves Chrome and Firefox panels. Agents can inspect retained Evidence, query COMMAND/stream state, prepare Local Injection Scenarios, and prepare Server Injection. Each agent Server Injection requires a person's approval of the exact message and send arguments in the panel before one send. Repeated requests retrieve the receipt. No arbitrary page evaluation or history clearing is exposed through MCP.
+Agent access starts off. Allow on this website saves the exact scheme, host and port for this profile. A trusted agent with privileged access to the extension background can start sessions in regular tabs on this origin. It can inspect Evidence, query streams, prepare Scenarios and use Local Injection. Stop session keeps permission. Revoke access removes it and ends all website sessions for the origin.
+
+To share an existing DevTools investigation with a debugger that can reach the extension frame, choose Agent access → Use browser agent in that panel. Turn it off or close the panel to end sharing. For an agent-prepared Server Injection, a person must review the exact Client Message and send arguments in the toolbar popup or shared panel. Approval permits one send.
 
 Each Panel Session owns a temporary rolling Event History: up to 100,000 records or 256 MiB in IndexedDB, or 25,000 records or 128 MiB in memory fallback. Retention removes the oldest accepted prefix while Capture continues. Controlled Close attempts erasure; abnormal termination may leave residual data until a safe cleanup. A new panel starts empty. JSON and offline HTML exports are deliberate local downloads.
 
-Firefox requires installation consent for sharing captured application data with the local companion and configured MCP client/model provider. Arbitrary application fields may contain sensitive information. Agent access starts On for a new panel and can be turned Off. Local authentication is off; use a trusted development computer.
+Firefox requires installation consent for sharing application data with an agent and potentially its model provider. This consent leaves website and panel access off. Browser debugging permissions are separate. Grant them only to an agent you trust.
 
 Usage analytics starts Off. It sends fixed Workbench feature names, engagement time, coarse outcomes, version, event time, and a random installation identifier to Google Analytics only after both optional Firefox permission and the Workbench setting allow it. Captured Evidence, inspected URLs, and typed text are excluded. Cancel or Deny leaves analytics Off and Workbench usable. Opt-out or native permission removal stops collection and erases analytics identifiers.
 
@@ -93,13 +101,19 @@ those checks; its developer procedure is in [Firefox verification](../docs/firef
 The test driver creates disposable profiles and must never be used on a personal
 Firefox profile or publisher account.
 
-For MCP, install Node.js 22.12+ with npm on the same computer. Run
-`npx --yes lightstreamer-workbench-agent@0.1.8 setup` (`npx.cmd` on Windows).
-Copy its printed configuration into a local stdio MCP client and start it.
-No Firefox ID override is needed. Ask `list_panel_sessions`, select the exact
-`panelSessionId`, then call `get_status` and a bounded Evidence query. Turn
-Agent access Off in the panel and confirm the session is no longer available.
-Use the matching published companion, not an older Chrome-only package.
+For browser agent access, use the [connection guide](../docs/browser-agent.md)
+with an authorized debugger targeting the installed add-on's background view.
+Check that `list_authorized_tabs` is empty in a fresh profile. In the toolbar
+allow your test website. Use its exact tab ID and origin with `start_session`.
+Check `get_status` with the returned `panelSessionId` and make a bounded
+Evidence query. Stop the session, then revoke the grant. Verify that access
+ends. Agent-prepared Server Injection requires human approval in the toolbar
+popup. The `activeTab` and `scripting` permissions let the reviewed send
+use the packaged page bridge on that tab.
+
+Separately choose **Agent access → Use browser agent** inside DevTools.
+Target the add-on's `devtools_panel` view to read `list_panel_sessions`.
+Turn access off and confirm the panel API disappears.
 
 For analytics, open **More actions → Help & resources → Usage analytics**.
 It starts Off. Selecting On opens a consent window; **Request Firefox permission**
@@ -122,11 +136,12 @@ outside this desktop-only release.
 Required native sharing categories cover `websiteContent`, `browsingActivity`,
 `personallyIdentifyingInfo`, `healthInfo`, `financialAndPaymentInfo`,
 `authenticationInfo`, `personalCommunications`, and `locationInfo`. Arbitrary
-captured fields shared through MCP can contain these categories; redaction of
-recognized credentials does not guarantee their absence. The recipient is the
-local companion and configured MCP client/model provider, not the maintainers
-or analytics. The user explicitly accepts required consent at installation
-and can disable Agent access per panel.
+captured fields shared with a browser agent can contain these categories.
+Recognized credential redaction does not guarantee their absence. Requested
+data can reach the agent and its model provider. Workbench keeps application
+data out of analytics and does not send it to the maintainers. Required
+installation consent leaves access off until the user allows a website or
+shares a panel.
 
 Optional `technicalAndInteraction` is exclusively fixed usage analytics sent
 to Google Analytics after native consent and the Workbench preference. The
@@ -134,7 +149,7 @@ public policy explains recipients, defaults, controls, temporary retention,
 abnormal-cleanup limitations, deliberate exports, and reviewed Server Injection.
 Use the same disclosure in AMO privacy fields; do not claim all data stays local.
 
-## Manual checklist
+## Manual checklist for 2.0.9 (historical)
 
 - [x] Confirm the reviewed source is on `main` and both browser versions are 2.0.9: `55f9cdee7be1ec02154cb81f929fb5cb17c7981d`.
 - [x] Confirm local and CI gates, independent UI review, and maintainer privacy/release authorization.

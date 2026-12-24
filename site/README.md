@@ -14,7 +14,7 @@ The build writes only public routes and required local assets to ignored `site-d
 
 ## Content map
 
-The home page is the documentation overview. It explains the first Workbench workflow with one workspace screenshot, links to task guides, and has a dedicated MCP access section with the data-sharing boundary. `docs/` is a compact directory for readers who know the guide they need. `docs/developer-guide/` is the Inspect activity procedure; the Local Injection, Server Injection, and MCP procedures live in their own guides. Keep one Chrome Web Store installation link in the home page's Start section rather than adding a separate call to action.
+The home page is the documentation overview. It explains the first Workbench workflow with one workspace screenshot, links to task guides, and has a dedicated browser agent section with the data-sharing boundary. `docs/` is a compact directory for readers who know the guide they need. `docs/developer-guide/` is the Inspect activity procedure; the Local Injection, Server Injection, and Agent access procedures live in their own guides. Keep one Chrome Web Store installation link in the home page's Start section rather than adding a separate call to action.
 
 ## Social card
 
@@ -26,4 +26,4 @@ The final card remains exactly `1280x640`; `npm run site:check` enforces that di
 
 Use [ASD-STE100-style Simplified Technical English](https://www.asd-ste100.org/) for all public copy. Use short, active sentences. Give one action in each numbered step. Use the same word for the same action or object. Do not use idioms or promotional slogans. Keep official Lightstreamer and Workbench terms exact when a simpler word would change the technical meaning.
 
-Keep each procedure in one guide. The home page and documentation directory link to those procedures instead of repeating them. Keep setup steps in the public MCP guide, not in the panel. Write public installation for end users: Chrome Web Store or ready-built extension download, the npm companion, its Node/npm requirement, and one MCP settings entry. Mark the packaged agent skill optional. Keep source checkouts, compilation, fixtures, release tooling, and contributor procedures in GitHub documentation. Keep safety and data warnings beside the relevant action. Describe published npm packages separately from Chrome Web Store releases and use matching published versions; do not advertise unreleased source changes as available features.
+Keep each procedure in one guide. The home page and documentation directory link to those procedures instead of repeating them. Keep connection steps and the optional skill instructions in the public Agent access guide. Explain the browser permissions, controls and data sharing beside the relevant actions. Keep builds and contributor procedures in the repository. Distinguish source behavior from published releases. Preserve dated release history when a setup procedure changes.

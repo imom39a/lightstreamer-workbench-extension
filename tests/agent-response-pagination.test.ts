@@ -54,7 +54,7 @@ async function realService() {
 const document = (qty = 2) => JSON.stringify({ command: "UPDATE", key: "row-1", isSnapshot: false, fields: { command: "UPDATE", key: "row-1", qty } });
 
 describe("agent response pagination and receipt recovery", () => {
-  it("pages a large Scope list within the MCP budget without skipping nodes", async () => {
+  it("pages a large Scope list within the agent budget without skipping nodes", async () => {
     const nodes = Array.from({ length: 80 }, (_, id) => ({ id: `scope-${id}`, kind: "item", label: `Item ${id} ${"x".repeat(120)}`, parentId: "page", detail: "active" }));
     const service = mockService({ scopes: (offset, limit) => ({ total: nodes.length, offset, nodes: nodes.slice(offset, offset + limit) }) });
     const seen: string[] = [];

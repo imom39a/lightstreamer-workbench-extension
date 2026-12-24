@@ -9,7 +9,7 @@ for (const [width, height, forced] of matrix) {
   test(`agent Server approval ${width}x${height}${forced ? " forced colors" : ""}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: "dark", forcedColors: forced ? "active" : "none" });
-    const artifactDir = resolve("test-results/mcp-agent-audit/server-approval");
+    const artifactDir = resolve("test-results/browser-agent-audit/server-approval");
     await mkdir(artifactDir, { recursive: true });
     const prefix = `${width}x${height}${forced ? "-forced" : ""}`;
     await page.goto("/?scenario=server-injection-review&theme=dark");

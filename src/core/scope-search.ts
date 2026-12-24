@@ -44,7 +44,7 @@ export type ScopeSearchPage = Readonly<{
 }>;
 
 /**
- * Callers own the snapshot and privacy boundary. In particular, the companion
+ * Callers own the snapshot and privacy boundary. In particular, the agent service
  * must pass credential-safe strings before indexing, never redact only after
  * matching: counts and matched field names can otherwise disclose omitted data.
  */

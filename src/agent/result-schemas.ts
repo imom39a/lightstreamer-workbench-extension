@@ -64,12 +64,10 @@ export function preciseAgentSuccess(name: string, identity: S, readPoint: S, ass
       variant.then = { required: ["outcome"] };
     }
   }
-  if (name === "list_panel_sessions" || name === "get_pairing_requests") {
-    const entry = name === "list_panel_sessions" ? obj({ panelSessionId: str, connectionId: str, tabId: count, permission: choice("read", "local"), extensionOrigin: str }, ["panelSessionId", "connectionId", "permission"], true)
-      : obj({ requestId: str, code: str, expiresAt: num, panelApproved: bool });
+  if (name === "list_panel_sessions") {
+    const entry = obj({ panelSessionId: str, connectionId: str, tabId: count, permission: choice("read", "local"), extensionOrigin: str }, ["panelSessionId", "connectionId", "permission"], true);
     return obj({ items: array(entry), total: count, offset: count, nextOffset: nullable(count) }, ["items"]);
   }
-  if (name === "confirm_pairing") return obj({ confirmed: choice(true), requestId: str });
   if (name === "query_diagnostics") {
     const boundary = obj({ intervalId: str, sequence: count });
     const observation = obj({ schemaVersion: choice(1), id: str, code: str, ruleVersion: count, severity: choice("information", "warning", "error"), lifecycle: { oneOf: [obj({ kind: choice("occurrence"), occurrenceId: str, state: choice("observed") }), obj({ kind: choice("condition"), conditionId: str, state: choice("active", "resolved") })] }, affected: obj({ kind: str }, ["kind"], true), observedAt: num, observationBoundary: boundary, observed: str, limitation: str, consequence: str, route: opaque }, undefined, true);

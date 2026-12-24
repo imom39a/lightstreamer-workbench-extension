@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { focusScenarioMember, scenarioDocument } from "./scenario-ui";
 
-const output = resolve("test-results/mcp-agent-audit/temporal-absence-ui");
+const output = resolve("test-results/browser-agent-audit/temporal-absence-ui");
 
 async function ready(page: Page, width: number, height: number, forcedColors: boolean): Promise<void> {
   await page.setViewportSize({ width, height });

@@ -242,24 +242,42 @@ Update this standard and every directly affected contract in the same focused ch
 
 UI change class, permanent surface, shared component, visual-QA packet, exception, and amendment are product-process language rather than Lightstreamer domain concepts. No `CONTEXT.md` change is required. Existing Capture, Evidence, Injection, Injection Source, Injection Draft, Injection Outcome, Local Injection Target, Server Update, Injected Update, and internal COMMAND-state language remains authoritative.
 
-## Automatic Agent access amendment — 2026-09-25
+## Browser agent access
 
-The maintainer explicitly requested friction-free automatic connection, selected
-inspection plus Local Injection as the default, and approved one compact
-**Agent access** control beside View in the operating header. The maintainer's
-2026-09-28 readiness correction supersedes the original enabled-only label:
-**Waiting** means enabled but not yet ready, **On** means the companion connection
-is ready with access granted, and **Off** means disabled. On does not assert
-agent presence or activity. The maintainer's later 2026-09-28 correction makes
-the header a status shortcut, not an access toggle: activation opens and focuses
-**More actions → Agent access and setup** without changing access. Back restores
-focus to the originating shortcut. Authentication and fine-grained permissions are not exposed in the current UI;
-connected agents receive inspection plus Local Injection together.
-Off revokes access and cancels automatic retries. The on/off control and setup
-instructions belong under More actions, not an Advanced connection settings form.
-The current panel uses port 24817 and authentication off. Retained
-underlying auth/permission capabilities are reserved for later controls. Reconnection never repeats an Injection or resumes a Scenario;
-all exact-target, protected-document and delivery rules above remain unchanged.
+Each new DevTools panel starts with **Agent access Off**. The compact
+header shortcut next to View opens **More actions → Agent access and setup**
+without granting access. Focus the action and keep the permission notice
+in view, including when the panel is docked at shallow height. Back restores
+focus to the shortcut.
+
+**Use browser agent** grants a trusted browser agent inspection and Local
+Injection for this Panel Session. Explain that requested data may reach the
+model provider, Local Injection can trigger application actions and each
+Client Message requires separate human approval. Keep the browser guide
+beside these controls.
+
+**Waiting** covers initialization. **On** means the panel API is ready.
+It makes no claim about the presence or activity of an agent. **Turn agent
+access off** revokes access and removes the API. Closing the panel also
+revokes the grant. On failure, show Off and offer an explicit retry.
+Reconnecting never repeats an Injection or resumes a Scenario. Panel access
+and website grants have independent controls and lifetimes.
+
+This Material UI change supersedes the former automatic panel connection.
+See [browser-only panel verification](agents/browser-only-ui-evidence.md).
+
+### Toolbar website authorization
+
+The extension icon is the single management surface for website grants.
+Show the exact origin and permission lifetime before allowing access.
+Distinguish authorization from an active session. Show an ON badge during
+Capture. Support stopping one session and revoking a website from the
+saved list. Explain the effect on temporary Evidence and focus Cancel
+before either destructive action. Scope each positive message approval
+to the displayed Client, Session, message body, sequence, timeout and
+enqueue choice. Replacing a review invalidates the old controls. Keep
+keyboard navigation, forced colors and long-content scrolling usable
+inside the browser popup. See the [verification record](agents/direct-browser-agent-evidence.md).
 
 ## Acceptance record
 
@@ -286,7 +304,7 @@ This is a Material UI change, approved by the maintainer in Codex thread `01a08b
 ## Contextual search amendment — 2026-09-28
 
 The maintainer approved implementation, testing, and merge of contextual Evidence
-Find and Search scopes, including read-only MCP companion access, in Codex thread
+Find and Search scopes, including read-only agent access, in Codex thread
 `01a0e740-ef84-7932-ba47-acef99639019`. This is a Material UI change within the
 existing Evidence, Scope, and Context surfaces. It adds no permanent destination.
 The rules above govern complete retained matching, deliberate inspection, explicit
@@ -330,7 +348,7 @@ Implementation, regression and independent-review evidence is recorded in
 The maintainer approved the captured-update workspace because composition across
 thousands of events needs persistent search and selection beside an ordered
 Scenario queue. The maintainer explicitly authorized implementation and thorough
-regression and MCP verification with Sol 6.1 medium subagents in Codex thread
+regression and agent verification with Sol 6.1 medium subagents in Codex thread
 `01a0f513-11cb-7870-aad6-51697e61b98c`.
 
 This Material UI change replaces the Scenario overlay picker and all-mounted

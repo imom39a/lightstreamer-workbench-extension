@@ -6,7 +6,7 @@ import type { DiagnosticObservationBoundary } from "../core/diagnostic-observati
 import type { ExpandedJsonStringFieldValue } from "../core/json-string-fields";
 
 /**
- * Static argument shapes for each MCP tool. They mirror the JSON Schemas in
+ * Static argument shapes for each browser tool. They mirror the JSON Schemas in
  * protocol.ts: validateAgentCall() proves a value matches the schema (and its
  * cross-field rules) before a handler sees these types. Keep both in step.
  */
@@ -69,8 +69,6 @@ export type AgentBundleOperationArgument =
 
 export type AgentToolArgumentMap = {
   list_panel_sessions: Paged & Budget;
-  get_pairing_requests: Paged & Budget;
-  confirm_pairing: Readonly<{ requestId: string; code: string }>;
   get_status: Session;
   list_scope: Session & Paged & Budget;
   search_scope: Session & Budget & Readonly<{ text?: string; kind?: "page" | "client" | "session" | "subscription" | "item" | "listener"; parentScopeId?: string; limit?: number; cursor?: string }>;

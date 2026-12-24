@@ -60,7 +60,7 @@ describe("agent candidate response budget", () => {
     expect(execute).not.toHaveBeenCalled();
   }, 20_000);
 
-  it("returns full validation details when a larger explicit MCP budget fits", async () => {
+  it("returns full validation details when a larger explicit agent budget fits", async () => {
     const { call, pageEpoch, scopeId, document } = await fixture();
     const members = Array.from({ length: 10 }, (_, index) => ({ kind: "step", id: `step-${index + 1}`, scopeId, document }));
     const compact = await call("validate_agent_candidate", { pageEpoch, members });

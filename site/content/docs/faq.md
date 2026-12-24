@@ -4,7 +4,7 @@ The official Lightstreamer Web Client. Workbench is not a generic WebSocket insp
 
 ## Which browsers does Workbench support?
 
-Chrome and desktop Firefox 140+ on Windows, macOS, and Linux. The first Firefox 2.0.9 submission is awaiting Mozilla review and is not publicly available yet; private browsing is disabled. See [Release notes]({{site}}releases/) for store availability. Safari is not supported yet.
+Chrome and desktop Firefox 140+ on Windows, macOS, and Linux. Firefox private browsing is disabled. See [Release notes]({{site}}releases/) for store availability. Safari is not supported yet.
 
 ## Does Local Injection reach the server?
 
@@ -24,17 +24,19 @@ Yes. Agent access can share requested Evidence with your model provider. You can
 
 ## How long is Evidence retained?
 
-Only within the current Panel Session. Rolling limits remove the oldest Evidence while Capture continues. See [retained history]({{site}}docs/evidence/#retained-history) for capacity and cleanup details.
+Each website session and DevTools panel has its own temporary history. Stopping the session or closing the panel ends access to that history. Rolling limits remove the oldest Evidence while Capture continues. See [retained history]({{site}}docs/evidence/#retained-history) for capacity and cleanup details.
 
-## Can an MCP agent use Workbench?
+## Can a browser agent use Workbench?
 
-Yes. The 2.0.9 extension and matching 0.1.8 companion support inspection, Local Injection and Scenarios, and Server Injection after a person reviews and approves the exact Client Message in the panel. Follow [MCP setup]({{site}}docs/agent-access/) and check the release availability there.
+Yes, in the browser-only source build. A trusted agent with existing debugging access can inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
 
 ## What do I need to install?
 
-For browser inspection, install the extension for your browser. For agent access, also use the npm companion, Node.js 22.12 or later with npm, and an agent app that supports local stdio MCP. Add the setup command's printed entry to that app's MCP settings once. The app starts the companion.
+Install Workbench for your browser. For agent access, check that the build offers **Allow on this website** and the agent can reach the Workbench extension context. The [agent skill]({{site}}docs/agent-access/#optional-agent-skill) is optional.
 
-The extension and npm package are ready to use. A repository checkout, compilation, Docker, and a separate Workbench server are not required. The included agent skill is optional.
+## Do I need to reload my Chrome tab after a Workbench update?
+
+Usually you can keep the app open. If the agent loses its connection, open the Workbench toolbar icon once on the affected tab and ask the agent to reconnect. This uses the existing permission. If you first installed Workbench after the app started, a reload may help capture clients that were already running. See [connection recovery]({{site}}docs/troubleshooting/#extension-context-invalidated).
 
 ## Is this an official Lightstreamer product?
 

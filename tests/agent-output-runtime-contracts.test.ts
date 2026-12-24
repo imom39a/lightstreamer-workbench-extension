@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createMcpServer } from "../src/agent/companion/mcp";
-import type { CompanionChannel } from "../src/agent/portable-channel";
+import { checkedBrowserClient } from "./support/browser-agent-client";
+import type { BrowserChannel } from "../src/agent/browser-channel";
 import { createAgentService } from "../src/extension/panel/agent-service";
 import { createWorkbenchRuntime, type WorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
 import { createInMemoryEventHistory } from "../src/core/event-history-authoritative";
@@ -38,7 +36,7 @@ async function fixture(qty: string | number = 1, held = false, serverStatus?: "p
   const service = createAgentService(runtime.agent!, "panel", () => "local");
   let receive: (message: Record<string, unknown>) => void = () => {};
   const actual = new Map<string, unknown>();
-  const channel: CompanionChannel = {
+  const channel: BrowserChannel = {
     send(message) { if (message.id && typeof message.name === "string") void service.call(message.name, message.args).then(result => {
       if (legacyCapabilities && message.name === "get_scope") {
         delete (result as any).localInjection.capabilities.documentContract;
@@ -48,12 +46,9 @@ async function fixture(qty: string | number = 1, held = false, serverStatus?: "p
     }, error => receive({ id: message.id, error: error instanceof Error ? error.message : String(error) })); },
     onMessage(callback) { receive = callback; }, onClose() {}, close() {}
   };
-  const server = createMcpServer(channel), client = new Client({ name: "runtime-output-contracts", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-  cleanup.push(async () => { release(); await client.close(); await server.close(); });
-  await client.listTools(); // SDK caches and enforces the advertised output schemas.
-  const envelope = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: { panelSessionId: "panel", ...args } });
+  const client = checkedBrowserClient(channel);
+  cleanup.push(async () => { release(); channel.close(); });
+  const envelope = (name: string, args: Record<string, unknown> = {}) => client.callTool(name, { panelSessionId: "panel", ...args });
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
     const result = await envelope(name, args).catch(error => { throw new Error(`${name}: ${String(error)}; actual=${JSON.stringify(actual.get(name))}`); });
     expect(result.isError, `${name}: ${JSON.stringify(result)}`).not.toBe(true);
@@ -68,7 +63,7 @@ async function fixture(qty: string | number = 1, held = false, serverStatus?: "p
   return { runtime, execute, serverExecute, release, call, envelope, scopeId, evidence };
 }
 
-describe("actual Workbench runtime outputs through MCP SDK contracts", () => {
+describe("actual Workbench runtime outputs through browser tool contracts", () => {
   it("accepts older target replies without the additive read context or editing contract", async () => {
     const { call, scopeId } = await fixture(1, false, undefined, true);
     const scope = await call("get_scope", { scopeId });
@@ -163,7 +158,7 @@ describe("actual Workbench runtime outputs through MCP SDK contracts", () => {
     expect(await envelope("execute_server_injection", args)).toMatchObject({ isError: true, structuredContent: { error: { code: "HUMAN_APPROVAL_REQUIRED", automaticRetry: false } } });
     expect(serverExecute).not.toHaveBeenCalled();
     // These dispatches stand in for the separate human actions in the visible
-    // Workbench document; no MCP tool can supply this per-message approval.
+    // Workbench document; no browser tool can supply this per-message approval.
     runtime.dispatch({ type: "review-server-injection" });
     const reviewedServer = runtime.agent!.serverInjection!() as any;
     expect(reviewedServer.draft.phase, JSON.stringify(reviewedServer.draft.diagnostics)).toBe("review");

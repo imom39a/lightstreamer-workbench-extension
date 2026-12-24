@@ -21,8 +21,6 @@ export default tseslint.config(
       "test-results/**",
       "private/**",
       "issues/**",
-      "agent/dist/**",
-      "agent/skills/**",
       "fixtures/lightstreamer/adapter/target/**",
       "fixtures/lightstreamer/adapters/*/lib/**",
       "fixtures/lightstreamer/pages/mutate-reinject-client.js"

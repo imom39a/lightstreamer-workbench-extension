@@ -78,14 +78,13 @@ def main():
     parser.add_argument("--binary", required=True)
     parser.add_argument("--dist", required=True)
     parser.add_argument("--artifacts", required=True)
-    parser.add_argument("--profile-registry", required=True)
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
     artifacts = pathlib.Path(args.artifacts)
     artifacts.mkdir(parents=True, exist_ok=True)
     downloads = artifacts.resolve() / "downloads"
     downloads.mkdir(parents=True, exist_ok=True)
-    # Keep the owned browser test offline except for its loopback fixture/companion.
+    # Keep the owned browser test offline except for its loopback fixture.
     prefs = {"network.proxy.type": 1, "network.proxy.http": "127.0.0.1",
              "network.proxy.http_port": 9, "network.proxy.ssl": "127.0.0.1",
              "network.proxy.ssl_port": 9, "network.proxy.no_proxies_on": "localhost,127.0.0.1",
@@ -133,9 +132,6 @@ def main():
             m.execute_script('Services.wm.getMostRecentWindow("navigator:browser").__lsewTestPrimary = true;')
             installed = Addons(m).install(args.dist, temp=True)
             assert installed == ADDON_ID, installed
-            registry = pathlib.Path(args.profile_registry)
-            registry.mkdir(parents=True, exist_ok=True)
-            (registry / "profiles.ini").write_text("[Profile0]\nIsRelative=0\nPath=" + m.profile_path + "\n")
             m.execute_script("Services.prefs.savePrefFile(null);")
             return {"version": m.session_capabilities["browserVersion"], "addonId": installed,
                     "profile": m.profile_path}
@@ -162,6 +158,20 @@ def main():
                 const e = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs")
                   .ExtensionParent.GlobalManager.getExtension("lightstreamer-workbench@imom39a");
                 const target = arguments[0];
+                if (target === "toolbar") {
+                  // Pin only in this disposable profile, then use a real click
+                  // on the toolbar action so Firefox issues activeTab normally.
+                  const win = Services.wm.getMostRecentWindow("navigator:browser");
+                  const {CustomizableUI} = win;
+                  const id = e.id.toLowerCase().replace(/[^a-z0-9_-]/g, "_") + "-browser-action";
+                  if (CustomizableUI.getPlacementOfWidget(id)?.area !== CustomizableUI.AREA_NAVBAR) {
+                    CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR);
+                  }
+                  const button = win.document.getElementById(id).querySelector(".unified-extensions-item-action-button");
+                  const r = button.getBoundingClientRect();
+                  if (!r.width || !r.height) throw new Error("Hidden Firefox toolbar action");
+                  return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+                }
                 const browser = target === "consent"
                   ? [...Services.wm.getEnumerator("navigator:browser")].flatMap(win => [...win.gBrowser.browsers]).find(browser => browser.currentURI.spec.includes("/extension/analytics-consent/index.html"))
                   : [...e.views].find(v => v.viewType === "devtools_panel").xulBrowser;

@@ -4,7 +4,7 @@ Lightstreamer Workbench is a Chrome and desktop Firefox DevTools extension for d
 
 ## Product boundaries
 
-- **Runtime:** debugging lives beside the inspected page in its DevTools panel. Chrome and Firefox share Workbench behavior and the same extension version, with separate generated manifests and store packages. Firefox supports regular desktop browsing; follow [ADR 0017](docs/adr/0017-support-firefox-with-shared-workbench-behavior.md) when changing browser integration, native data consent, or shared MCP access.
+- **Runtime:** Developers use the DevTools panel. Trusted browser agents can also start independent sessions for websites authorized from the extension icon. Chrome and Firefox share Workbench behavior and the same extension version, with separate generated manifests and store packages. Firefox supports regular desktop browsing; follow [ADR 0017](docs/adr/0017-support-firefox-with-shared-workbench-behavior.md) when changing browser integration, native data consent, or shared browser agent access.
 - **Official client:** v2 targets only the official Lightstreamer Web Client and instruments its API. Listener-level Capture is the semantic basis; wire Capture supports diagnostics and fallback rather than replacing the client model.
 - **Domain:** keep the generic core Lightstreamer-native: client, session, subscription, mode, item, field, key, command, update, snapshot, client message, injection, and delivery. Application-specific interpretation may be optional; it must not constrain the core.
 - **Capture:** observation never alters or suppresses the application's original Item Update or Client Message. Captured Evidence is immutable; mutation applies to a separate Injection Draft.

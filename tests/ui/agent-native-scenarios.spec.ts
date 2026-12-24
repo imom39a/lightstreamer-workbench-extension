@@ -3,7 +3,7 @@ import { focusScenarioMember } from "./scenario-ui";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-const root = resolve("test-results/mcp-agent-audit/native-scenarios");
+const root = resolve("test-results/browser-agent-audit/native-scenarios");
 const matrix = [[563, 700, false], [900, 700, false], [900, 320, false], [1440, 900, false], [900, 320, true]] as const;
 async function ready(page: Page, query: string) { await page.goto(`/?scenario=local-injection-authored&theme=dark${query}`); await expect(page.locator("html")).toHaveAttribute("data-react-scene-ready", "true"); }
 async function checks(page: Page) {
@@ -112,7 +112,7 @@ for (const [width, height, forced] of matrix)
 
 for (const [width, height, forced] of [[900, 700, false], [900, 320, true]] as const)
     test(`agent assertions back to edit ${width}x${height}${forced ? " forced" : ""}`, async ({ page }) => {
-        const directory = resolve("test-results/mcp-agent-audit/native-assertion-edit");
+        const directory = resolve("test-results/browser-agent-audit/native-assertion-edit");
         await mkdir(directory, { recursive: true });
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: "dark", forcedColors: forced ? "active" : "none" });

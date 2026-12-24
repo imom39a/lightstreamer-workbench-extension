@@ -1,42 +1,26 @@
-# Verify combined Workbench setup in Kiro on Windows and Edge
+# Evaluate browser access in Kiro on Windows and Edge
 
-Use this procedure for the host reported in the seat-removal retrospective.
-The portable CI matrix exercises one npm artifact on Windows, macOS and Linux,
-including combined skill installation/update for Codex, Claude Code and Kiro
-through the upstream installer, plus the real Chrome connection. That does
-not establish skill activation or task behavior in Kiro Auto on Edge.
+This is a proposed host-specific check for the seat-removal investigation.
+Workbench targets Chrome and desktop Firefox. Compatibility with Kiro Auto
+on Edge is unverified. A successful Chrome run cannot establish it.
 
-Kiro is the reported host, not a restriction on setup. Other apps use the same
-native upstream picker and bundled skill. For each host being evaluated, verify
-the selected target's installed files, MCP configuration, skill activation and
-fresh-context query behavior below. A successful file installation alone does
-not establish that the host loads the skill or chooses the right queries.
+## Check the connection first
 
-## Setup and update
-
-Use native Windows Node 22.12 or later. Install the extension from the matching
-release bundle in Edge, and copy its ID from `edge://extensions`. From the
-application repository run the companion's combined setup. After publication:
-
-```powershell
-npx.cmd --yes lightstreamer-workbench-agent@latest setup --extension-id YOUR_EXTENSION_ID
-```
-
-For an unpublished tarball, install it into a stable directory and invoke its
-`dist/cli.mjs` with `setup --local --extension-id YOUR_EXTENSION_ID`; this keeps
-MCP pointed at the local build rather than a published package of the same
-source version. See [Windows launcher notes](../../agent/WINDOWS.md).
-
-Accept the skill offer, choose **Kiro CLI** (also used by Kiro IDE), and choose
-project scope. Confirm `.kiro/skills/lightstreamer-workbench/SKILL.md` and every
-bundled reference were copied. Add the printed MCP entry to Kiro and restart
-its MCP/skill discovery. Select Claude Auto mode, open the intended app in Edge,
-and keep its Workbench DevTools panel visible.
-
-Repeat using `update` from a newer matching companion artifact. Confirm the
-printed MCP version and installed skill contents match that artifact. A
-configuration-only `setup --json` must return without a skill prompt; starting
-the MCP server must not launch an installer or write skill files.
+1. In a disposable Edge profile with the matching unpacked extension,
+   verify the extension ID in `edge://extensions`. Open a trusted test app.
+2. Check whether the agent's browser integration can select the Workbench
+   isolated context on that tab or the extension background. Follow the
+   [browser access guide](../browser-agent.md). If the integration only
+   exposes page scripts or a server connection, record the limitation and
+   stop. Do not expose the API to page scripts.
+3. Copy the reviewed [Workbench skill](../../.agents/skills/lightstreamer-workbench/SKILL.md)
+   and its references into the test project's supported skills directory.
+   Record the revision and check whether Kiro actually loads the skill.
+4. Use the extension icon to allow just the test origin. Ask the agent to
+   start a session. Verify the tab and origin using the returned status
+   before interpreting any Evidence. Keep DevTools closed for this check.
+5. After each test, stop the session and verify that the old handle no
+   longer works. Revoke the website grant after the last test.
 
 ## Reproduce the original task
 
@@ -66,13 +50,13 @@ Check these outcomes:
 
 Compare error/dead-end counts with the original trace, including any manual
 user corrections. Record unsupported host versions, unactivated skills, unknown
-delivery or unavailable browser observation explicitly. Passing SDK or Chrome
-tests alone cannot close this host verification.
+delivery or unavailable browser observation explicitly. Include the browser and agent
+versions in the result.
 
 ## Questions about unfamiliar sources
 
-Repeat in a fresh context against different official Web Client fixtures or
-test applications, rather than reusing the seat-model mapping:
+Use a fresh context and a different official Web Client fixture for each
+source. Resolve each application's own field names.
 
 | Source | Question | Observable success |
 | --- | --- | --- |
@@ -84,7 +68,6 @@ test applications, rather than reusing the seat-model mapping:
 
 Record skill activation, the material clarification questions, selected Scope,
 typed predicates, read points, byte/work-budget recoveries, answer correctness
-and unnecessary calls. Compare fresh conversations with the skill installed and
-with MCP initialization/tool guidance alone. The automated MCP runtime tests
-prove these query paths, but the host evaluation must also show that Claude Auto
-chooses them correctly.
+and unnecessary calls. Compare fresh conversations using the skill and using
+only the connection guide and browser tool descriptions. Check which queries
+Claude Auto actually chooses.

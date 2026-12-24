@@ -38,7 +38,7 @@ export function safeCommandState(result: Extract<AgentCommandStateResult, { stat
     fields: Array<Record<string, unknown>>; fieldsReturned: number; truncated: boolean; limitations: string[];
   };
   if (redacted) response.limitations.push("Recognized credentials are omitted or replaced; redactedValue is a sanitized preview, not an executable concrete field value.");
-  // The complete MCP envelope duplicates JSON into text and structured content.
+  // The complete agent envelope duplicates JSON into text and structured content.
   // Replace individual previews explicitly instead of dropping selected fields
   // or changing presence, read point, provenance, or field-count meanings.
   // If field metadata alone cannot fit, return a bounded prefix with truthful
@@ -166,7 +166,7 @@ export function safeScenario(state: ReturnType<AgentRuntime["scenario"]>, offset
   if (!state) return null;
   // Source JSON text can contain credentials; expose reviewed documents, explicit membership and trace only.
   // Final serialized budget fitting decides page size. Explicit maxBytes can
-  // retain a larger Step preview when its complete MCP result fits.
+  // retain a larger Step preview when its complete agent result fits.
   let remaining = 64 * 1024;
   const members = state.scenario.members.slice(offset, offset + limit).map(member => {
     if (member.kind === "checkpoint") return { kind: "checkpoint" as const, id: member.id, name: member.name, assertions: member.assertions };

@@ -126,9 +126,9 @@ describe("cross-platform Lightstreamer fixture commands", () => {
     expect(result.stdout.indexOf("docker run --detach")).toBeLessThan(
       result.stdout.indexOf("[dry-run] wait")
     );
-    expect(result.stdout.indexOf("[dry-run] wait")).toBeLessThan(
-      result.stdout.indexOf("npm exec -- playwright test")
-    );
+    const websiteProof = result.stdout.indexOf("npm run agent:test:chrome-site -- --official");
+    expect(websiteProof).toBeGreaterThan(result.stdout.indexOf("[dry-run] wait"));
+    expect(websiteProof).toBeLessThan(result.stdout.indexOf("npm exec -- playwright test"));
   });
 
   it("exposes one production unpacked-extension smoke command", () => {

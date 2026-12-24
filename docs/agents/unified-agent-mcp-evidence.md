@@ -1,4 +1,8 @@
-# Unified npm companion verification
+# Unified npm companion verification (historical)
+
+This record covers the retired server. See [browser access](../browser-agent.md)
+for current setup and [browser verification](direct-browser-agent-evidence.md)
+for current results.
 
 Recorded 2026-09-27 for runtime commit `b73e1f6`, compared with pre-cleanup
 commit `0dd3cf5`. The npm companion cleanup is verified on Windows, macOS and
@@ -28,7 +32,7 @@ The downloaded verified artifact is
 `release/verified-unified-agent/lightstreamer-workbench-agent-0.1.0.tgz`.
 Its SHA-256 is
 `fc92abe74f7ac24ab1922a1581f9ca580fbb180ead7d8a7e9cabec3ad877eec9`.
-The [companion guide](../../agent/README.md) documents source/tarball use before
+The [companion guide](https://github.com/imom39a/lightstreamer-workbench-extension/blob/3ab9c9705a1d6a31f5e26fb3870d1bcc1738b150/agent/README.md) documents source/tarball use before
 publication and the common npm configuration after publication. npm login and
 scope publication access have not been established on this machine.
 

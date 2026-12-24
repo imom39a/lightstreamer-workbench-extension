@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { extractFrozenBrowser, readFrozenRelease } from "./package-mcp-release.mjs";
+import { extractFrozenBrowser, readFrozenRelease } from "./package-release.mjs";
 
 /** Select the bytes that each browser journey will actually load. */
 export function prepareChromeTestInput(options) {
@@ -28,16 +28,13 @@ async function prepareBrowserTestInput({ rootDir, environment = process.env, dry
     throw new Error("Frozen browser source override does not match the pinned GITHUB_SHA.");
   }
   const expectedSource = environment.GITHUB_SHA ?? environment.LSEW_FROZEN_RELEASE_SOURCE;
-  const release = await readFrozenRelease({ manifestPath, expectedSource });
-  if (environment.LSEW_AGENT_PACKAGE_TARBALL && resolve(rootDir, environment.LSEW_AGENT_PACKAGE_TARBALL) !== release.artifacts.npm.path) {
-    throw new Error("Frozen browser verification must use the manifest-selected companion tarball.");
-  }
   const cache = join(rootDir, ".cache", "release-verified");
   if (dryRun) {
+    await readFrozenRelease({ manifestPath, expectedSource });
     const extensionDir = join(cache, `${browser}-dry-run`);
     return { extensionDir, needsBuild: false,
       environment: { ...env, LSEW_FROZEN_RELEASE_MANIFEST: manifestPath,
-        [directoryKey]: extensionDir, LSEW_AGENT_PACKAGE_TARBALL: release.artifacts.npm.path },
+        [directoryKey]: extensionDir },
       dispose: async () => {} };
   }
   await mkdir(cache, { recursive: true });
@@ -50,6 +47,6 @@ async function prepareBrowserTestInput({ rootDir, environment = process.env, dry
   }
   return { extensionDir, needsBuild: false,
     environment: { ...env, LSEW_FROZEN_RELEASE_MANIFEST: manifestPath,
-      [directoryKey]: extensionDir, LSEW_AGENT_PACKAGE_TARBALL: release.artifacts.npm.path },
+      [directoryKey]: extensionDir },
     dispose: () => rm(extensionDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
 }

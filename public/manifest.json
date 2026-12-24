@@ -9,7 +9,13 @@
     "128": "icons/icon-128.png"
   },
   "devtools_page": "devtools.html",
+  "action": {
+    "default_title": "Lightstreamer Workbench",
+    "default_popup": "extension/toolbar/index.html"
+  },
   "permissions": [
+    "activeTab",
+    "scripting",
     "storage"
   ],
   "host_permissions": [

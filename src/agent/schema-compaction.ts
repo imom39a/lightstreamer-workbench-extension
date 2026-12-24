@@ -7,8 +7,11 @@ type SchemaRecord = Record<string, unknown> & {
 
 /** Intern repeated JSON Schema fragments within each independently resolvable
  * tool schema. Definitions are lazy, so only reachable fragments are shipped. */
-export function compactAgentSchema<T extends object>(schema: T): T & { $defs?: Record<string, unknown> } {
-  const grouped = groupEquivalentProperties(normalizeSchema(schema), true);
+export function compactAgentSchema<T extends object>(schema: T, options?: { explicitProperties: boolean }): T & { $defs?: Record<string, unknown> } {
+  // Browser hosts can require a literal properties entry beside every required
+  // key. Still intern repeated fragments, without grouping or factoring keys.
+  const normalized = normalizeSchema(schema, options?.explicitProperties);
+  const grouped = options?.explicitProperties ? normalized : groupEquivalentProperties(normalized, true);
   const counts = countSchemaFragments(grouped);
   const { root, definitions } = internRepeatedSchemas(grouped, counts);
   const compact = optimizeSchema(Object.keys(definitions).length ? { ...root, $defs: definitions } : root);
@@ -37,10 +40,10 @@ function countSchemaFragments(schema: unknown): Map<string, number> {
 /** Apply local schema simplifications and factor repeated properties shared by
  * object-union branches. Factoring is valid only when the complete candidate
  * serialization is shorter; branch key admission remains explicit. */
-function normalizeSchema(value: unknown): unknown {
+function normalizeSchema(value: unknown, explicitProperties = false): unknown {
   if (!value || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map(normalizeSchema);
-  const record = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, normalizeSchema(child)])) as SchemaRecord;
+  if (Array.isArray(value)) return value.map(child => normalizeSchema(child, explicitProperties));
+  const record = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, normalizeSchema(child, explicitProperties)])) as SchemaRecord;
   if (Array.isArray(record.required) && record.required.length === 0) delete record.required;
   if (record.enum || Object.hasOwn(record, "const")) delete record.type;
   if (record.enum?.length === 1) { record.const = record.enum[0]; delete record.enum; }
@@ -51,7 +54,7 @@ function normalizeSchema(value: unknown): unknown {
     if (new Set(types).size === types.length && !(types.includes("number") && types.includes("integer"))) { record.type = types; delete record.oneOf; }
   }
   if (record.additionalProperties === true) delete record.additionalProperties;
-  return factorSharedObjectUnion(record);
+  return explicitProperties ? record : factorSharedObjectUnion(record);
 }
 
 /** Move properties common to simple closed object-union branches to the parent.
@@ -185,7 +188,7 @@ function optimizeSchema(value: unknown, depth = 0): unknown {
   record = compactNullableTypedUnion(record);
   compactFiniteClosedObjectGuards(record);
   // Direct union branches constrain the same instance. Keep the parent type
-  // (required by MCP) and any branch that imposes a different type.
+  // and any branch that imposes a different type.
   if (record.type === "object") {
     for (const branches of [record.anyOf, record.oneOf]) {
       for (const branch of branches ?? []) if (branch.type === "object") delete branch.type;

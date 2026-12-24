@@ -1,19 +1,17 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { releaseGates } from "./release-gates.mjs";
 
-const channels = ["chrome", "firefox", "npm"];
-const artifactFields = { chrome: "extension", firefox: "firefox", firefoxSource: "firefoxSource", npm: "mcp" };
+const channels = ["chrome", "firefox"];
+const artifactFields = { chrome: "extension", firefox: "firefox", firefoxSource: "firefoxSource" };
 const chromeId = "kfpgbhfphbhkebglopimjhfnnmbifocf";
 const firefoxId = "lightstreamer-workbench@imom39a";
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const validSha = value => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
 const validDigest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
-export async function submitReleaseChannel({ channel, release, context, verification, receiptPath, request = fetch, runNpm = executeNpm, env = process.env, visibilityAttempts = 31, delay = waitForRegistry }) {
+export async function submitReleaseChannel({ channel, release, context, verification, receiptPath, request = fetch, env = process.env }) {
   if (release?.manifest?.publicationIntent?.[channel] !== true) {
     throw new Error("Publication requires explicit frozen channel intent.");
   }
@@ -36,7 +34,6 @@ export async function submitReleaseChannel({ channel, release, context, verifica
   const receipt = await loadReceipt(channel, release, context, receiptPath);
   try {
     if (channel === "chrome") return await submitChrome({ release, receipt, receiptPath, request, env });
-    if (channel === "npm") return await submitNpm({ release, receipt, receiptPath, request, runNpm, env, visibilityAttempts, delay });
     if (channel === "firefox") return await submitFirefox({ release, receipt, receiptPath, request, env });
   } catch (error) {
     await recordAttention(receiptPath, receipt, error);
@@ -49,7 +46,6 @@ export async function reconcileReleaseChannel({ channel, release, context, recei
   const receipt = await loadReceipt(channel, release, context, receiptPath);
   try {
     if (channel === "chrome") return await submitChrome({ release, receipt, receiptPath, request, env, readOnly: true });
-    if (channel === "npm") return await submitNpm({ release, receipt, receiptPath, request, readOnly: true });
     if (channel === "firefox") return await submitFirefox({ release, receipt, receiptPath, request, env, readOnly: true });
   } catch (error) {
     await recordAttention(receiptPath, receipt, error);
@@ -59,7 +55,7 @@ export async function reconcileReleaseChannel({ channel, release, context, recei
 
 function validateRelease(channel, release, context, env) {
   const manifest = release?.manifest;
-  if (!channels.includes(channel) || manifest?.format !== "lightstreamer-workbench-mcp-release-v2"
+  if (!channels.includes(channel) || manifest?.format !== "lightstreamer-workbench-release-v3"
     || manifest.state !== "prepared-unpublished" || !validDigest(release.manifestSha256)) {
     throw new Error("Invalid frozen release identity.");
   }
@@ -71,12 +67,10 @@ function validateRelease(channel, release, context, env) {
     || (env.GITHUB_SHA && env.GITHUB_SHA !== manifest.source.commit)) {
     throw new Error("Frozen release source must match the clean checkout and actual provenance.");
   }
-  if (manifest.extension?.id !== chromeId || manifest.firefox?.id !== firefoxId
-    || manifest.mcp?.name !== "lightstreamer-workbench-agent") throw new Error("Invalid release browser or npm identity.");
+  if (manifest.extension?.id !== chromeId || manifest.firefox?.id !== firefoxId) throw new Error("Invalid release browser identity.");
   if (!/^\d+(?:\.\d+){2,3}$/.test(manifest.extension.version)
     || manifest.extension.version !== manifest.firefox.version
-    || manifest.firefoxSource?.version !== manifest.firefox.version
-    || !/^\d+\.\d+\.\d+$/.test(manifest.mcp.version)) throw new Error("Release browser versions must match the paired source version.");
+    || manifest.firefoxSource?.version !== manifest.firefox.version) throw new Error("Release browser versions must match the paired source version.");
   for (const [key, field] of Object.entries(artifactFields)) {
     const entry = manifest[field];
     const artifact = release.artifacts?.[key];
@@ -258,83 +252,6 @@ function chromeObservation(status, version) {
     : ["STAGED", "PUBLISHED", "PUBLISHED_TO_TESTERS"].includes(revision.state) ? "approved" : "submitted";
   return { kind, version, remoteState: revision.state, state, audience: revision.state === "PUBLISHED_TO_TESTERS" ? "testers" : "public" };
 }
-
-/**
- * @param {{ release: any, receipt: any, receiptPath: string, request: any, runNpm?: any, env?: NodeJS.ProcessEnv,
- *   readOnly?: boolean, visibilityAttempts?: number, delay?: () => Promise<unknown> }} options
- */
-async function submitNpm({ release, receipt, receiptPath, request, runNpm, env, readOnly = false, visibilityAttempts = 31, delay = waitForRegistry }) {
-  if (!Number.isInteger(visibilityAttempts) || visibilityAttempts < 1 || visibilityAttempts > 31) throw publicError("RELEASE_NPM_RETRY_BUDGET", "npm visibility needs 1–31 bounded attempts.");
-  const entry = release.manifest.mcp;
-  const url = `https://registry.npmjs.org/${encodeURIComponent(entry.name)}/${encodeURIComponent(entry.version)}`;
-  let metadata = await jsonRequest(request, url, { allowMissing: true });
-  if (!metadata) {
-    if (readOnly) return saveReceipt(receiptPath, receipt);
-    if (receipt.operations["npm-publish-intent"]) throw publicError("RELEASE_NPM_OUTCOME_UNCERTAIN", "npm publication intent is not visible; reconcile this exact version before retrying.");
-    if (digest(await readFile(release.artifacts.npm.path)) !== entry.sha256) throw publicError("RELEASE_NPM_INPUT_CHANGED", "Frozen npm tarball changed on disk before publication.");
-    if (runNpm === executeNpm) await validateNpmPrerequisites(env);
-    await intent(receiptPath, receipt, "npm-publish-intent");
-    let code = null;
-    try {
-      const result = await runNpm({ file: "npm", args: ["publish", release.artifacts.npm.path, "--access", "public", "--provenance", "--ignore-scripts", "--registry", "https://registry.npmjs.org"], env });
-      code = typeof result === "number" ? result : result?.code;
-    } catch { /* A lost process response can still have published. Verify the registry only. */ }
-    receipt.remote.npmProcess = { successfulExit: code === 0 };
-    if (code === 0) await accepted(receiptPath, receipt, "npm-publish-intent", "submitted");
-    else await saveReceipt(receiptPath, receipt);
-    for (let attempt = 1; attempt <= visibilityAttempts; attempt += 1) {
-      metadata = await jsonRequest(request, url, { allowMissing: true });
-      if (metadata) break;
-      if (attempt < visibilityAttempts) await delay();
-    }
-    if (!metadata) throw publicError("RELEASE_NPM_VISIBILITY_PENDING", "npm publication has no registry proof after bounded visibility checks; reconcile this exact version before retrying.");
-  }
-  const integrity = `sha512-${createHash("sha512").update(release.artifacts.npm.bytes).digest("base64")}`;
-  if (metadata?.name !== entry.name || metadata.version !== entry.version
-    || (metadata.gitHead !== undefined && metadata.gitHead !== receipt.sourceCommit)
-    || (metadata.dist?.integrity !== undefined && metadata.dist.integrity !== integrity)) {
-    throw publicError("RELEASE_NPM_ARTIFACT_MISMATCH", "npm registry version does not match the exact frozen artifact and source; do not allocate another version on retry.");
-  }
-  let proof = "registry-integrity";
-  if (metadata.dist?.integrity === undefined) {
-    const tarball = allowedUrl(metadata.dist?.tarball, ["https://registry.npmjs.org"], "npm tarball");
-    const bytes = await byteRequest(request, tarball, { size: entry.size });
-    if (digest(bytes) !== entry.sha256) throw publicError("RELEASE_NPM_ARTIFACT_MISMATCH", "npm public tarball differs from the frozen bytes; do not allocate another version on retry.");
-    proof = "tarball-sha256";
-  }
-  if (receipt.operations["npm-publish-intent"]) receipt.operations["npm-publish-intent"] = { outcome: "accepted", proof };
-  receipt.remote.npm = { name: entry.name, version: entry.version, integrity, proof, gitHead: metadata.gitHead ?? null };
-  receipt.state = "publicly-available";
-  receipt.stage = "npm-status";
-  delete receipt.attention;
-  return saveReceipt(receiptPath, receipt);
-}
-
-async function validateNpmPrerequisites(env) {
-  if (!env.GITHUB_SHA || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN || !env.ACTIONS_ID_TOKEN_REQUEST_URL) {
-    throw publicError("RELEASE_NPM_OIDC_REQUIRED", "npm publication requires the pinned GitHub trusted-publishing environment.");
-  }
-  const node = process.versions.node.split(".").map(Number);
-  if (node[0] < 22 || (node[0] === 22 && node[1] < 14)) throw publicError("RELEASE_NPM_NODE_REQUIRED", "Node 22.14.0 or newer is required for trusted publication.");
-  const run = promisify(execFile);
-  const childEnv = npmChildEnvironment(env);
-  let version;
-  try { version = (await run("npm", ["--version"], { env: childEnv, maxBuffer: 64 * 1024 })).stdout.trim(); }
-  catch { throw publicError("RELEASE_NPM_VERSION_REQUIRED", "npm 11.5.1 or newer is required for trusted publication."); }
-  const numbers = version.split(".").map(Number);
-  if (numbers.length !== 3 || !numbers.every(Number.isInteger) || numbers[0] < 11
-    || (numbers[0] === 11 && (numbers[1] < 5 || (numbers[1] === 5 && numbers[2] < 1)))) {
-    throw publicError("RELEASE_NPM_VERSION_REQUIRED", "npm 11.5.1 or newer is required for trusted publication.");
-  }
-}
-function npmChildEnvironment(env) { return Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("CWS_") && !key.startsWith("AMO_"))); }
-async function executeNpm({ file, args, env }) {
-  const run = promisify(execFile), childEnv = npmChildEnvironment(env);
-  try { await run(file, args, { env: childEnv, maxBuffer: 256 * 1024, timeout: 10 * 60_000 }); return { code: 0 }; }
-  catch { return { code: 1 }; }
-}
-
-function waitForRegistry() { return new Promise(resolve => setTimeout(resolve, 30_000)); }
 
 function allowedUrl(value, origins, purpose) {
   let url;
@@ -527,7 +444,7 @@ function validateReceiptProof(receipt, context) {
   if (!Number.isSafeInteger(receipt.runAttempt) || receipt.runAttempt < 1 || receipt.runAttempt > context.runAttempt
     || !["prepared", "uploaded", "submitted", "under-review", "approved", "publicly-available", "attention-required"].includes(receipt.state)) invalid();
   const allowedOperations = receipt.channel === "chrome" ? ["chrome-upload-intent", "chrome-publish-intent"]
-    : receipt.channel === "firefox" ? ["amo-upload-intent", "amo-version-intent", "amo-metadata-intent"] : ["npm-publish-intent"];
+    : ["amo-upload-intent", "amo-version-intent", "amo-metadata-intent"];
   if (Object.entries(receipt.operations).some(([name, operation]) => !allowedOperations.includes(name) || !["intent", "accepted"].includes(operation?.outcome))) invalid();
   if (receipt.channel === "chrome") {
     const upload = receipt.remote.upload, publish = receipt.remote.publish;

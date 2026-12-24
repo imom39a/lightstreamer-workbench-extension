@@ -1,0 +1,193 @@
+import type { SiteControlsRequest, SiteControlsStatus } from "../site-controls";
+import "./style.css";
+
+type Command = Omit<SiteControlsRequest, "type" | "tabId">;
+
+const element = (id: string) => document.getElementById(id)!;
+const button = (id: string) => element(id) as HTMLButtonElement;
+const clone = (id: string) => (element(id) as HTMLTemplateElement).content.cloneNode(true) as DocumentFragment;
+const status = element("status");
+const review = element("review");
+const sites = element("sites");
+const actions = element("actions");
+const summary = sites.querySelector("summary")!;
+let tabId: number;
+let displayed: SiteControlsStatus | undefined;
+let confirmation: HTMLElement | undefined;
+let pending = false;
+let revision = 0;
+let refresh: number | undefined;
+let actionError = "";
+
+function confirmRemoval(trigger: HTMLButtonElement, command: Command) {
+  confirmation?.remove();
+  const fragment = clone("confirmation-template");
+  confirmation = fragment.querySelector<HTMLElement>(".confirmation")!;
+  if (sites.contains(trigger)) trigger.after(confirmation);
+  else element("actions").after(confirmation);
+  const stop = command.action === "stop";
+  element("consequence").textContent = stop
+    ? "Stop this tab’s session and clear its temporary Evidence? Website access will stay allowed."
+    : `Revoke access for ${command.origin}? This ends all agent sessions on this website and clears their temporary Evidence.`;
+  button("confirm").textContent = stop ? "Confirm stop" : "Confirm revocation";
+  button("confirm").onclick = () => void request(command);
+  button("cancel").onclick = () => {
+    confirmation?.remove();
+    trigger.focus();
+  };
+  button("cancel").focus();
+}
+
+function visibleClick(event: MouseEvent, control: HTMLButtonElement) {
+  return event.isTrusted && !document.hidden && control.isConnected && control.getClientRects().length > 0;
+}
+
+function showAccess({ origin, authorized, sessionId }: SiteControlsStatus) {
+  const restore = actions.contains(document.activeElement);
+  status.textContent = !origin ? "Unavailable" : !authorized ? "Not allowed" : sessionId ? "Session active" : "Allowed";
+  element("origin").textContent = origin ?? "";
+  actions.replaceChildren(clone("actions-template"));
+  actions.hidden = !origin;
+  if (origin) {
+    button("allow").hidden = authorized;
+    button("stop").hidden = !sessionId;
+    button("revoke").hidden = !authorized;
+    const allow = button("allow");
+    allow.onclick = event => {
+      if (visibleClick(event, allow)) void request({ action: "allow", origin });
+    };
+    button("revoke").onclick = () => confirmRemoval(button("revoke"), { action: "revoke", origin });
+    button("stop").onclick = () => confirmRemoval(button("stop"), { action: "stop", origin, panelSessionId: sessionId });
+  }
+  if (restore) status.focus();
+}
+
+function showSites({ sites: origins, origin }: SiteControlsStatus) {
+  const list = sites.querySelector("ul")!;
+  const restore = list.contains(document.activeElement);
+  list.replaceChildren();
+  element("count").textContent = `(${origins.length})`;
+  element("empty").hidden = origins.length > 0;
+  for (const site of origins) {
+    const row = document.createElement("li");
+    const name = document.createElement("code");
+    name.textContent = site;
+    row.append(name);
+    if (site === origin) {
+      const current = document.createElement("span");
+      current.textContent = "This website";
+      row.append(current);
+    } else {
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.textContent = "Revoke access";
+      revoke.setAttribute("aria-label", `Revoke access for ${site}`);
+      revoke.onclick = () => confirmRemoval(revoke, { action: "revoke", origin: site });
+      row.append(revoke);
+    }
+    list.append(row);
+  }
+  if (restore) summary.focus();
+}
+
+function showReview({ review: draft, origin, sessionId, authorized }: SiteControlsStatus) {
+  const restore = review.contains(document.activeElement);
+  review.replaceChildren();
+  review.hidden = true;
+  if (!draft || !authorized || !origin || !sessionId) {
+    if (restore) status.focus();
+    return;
+  }
+
+  // New controls bind to the exact displayed request. Replacing the review
+  // never transfers keyboard focus or an in-progress click to a new approval.
+  review.append(clone("review-template"));
+  element("client").textContent = draft.clientId;
+  element("session").textContent = draft.sessionId;
+  element("sequence").textContent = draft.sequence === null ? "None" : JSON.stringify(draft.sequence);
+  element("timeout").textContent = draft.delayTimeout === null ? "Server default" : `${draft.delayTimeout} ms`;
+  element("enqueue").textContent = draft.enqueueWhileDisconnected ? "Yes" : "No";
+  element("message").textContent = draft.message;
+  const target = { origin, panelSessionId: sessionId, requestId: draft.requestId, fingerprint: draft.fingerprint };
+  const approve = button("approve");
+  if (draft.approved) {
+    element("review-title").textContent = "Client Message approved";
+    element("boundary").textContent = "The agent may now send this message once. Approval does not confirm delivery.";
+    approve.remove();
+  } else {
+    approve.onclick = event => {
+      if (visibleClick(event, approve)) {
+        void request({ action: "approve", ...target });
+      }
+    };
+  }
+  button("discard").onclick = () => void request({ action: "discard", ...target });
+  review.hidden = false;
+  if (restore) element("review-title").focus();
+}
+
+function render(next: SiteControlsStatus) {
+  const { origin, authorized, sessionId, review: draft } = next;
+  const change = origin !== displayed?.origin || authorized !== displayed?.authorized || sessionId !== displayed?.sessionId;
+  const sitesChanged = change || JSON.stringify(next.sites) !== JSON.stringify(displayed?.sites);
+  if (sitesChanged) {
+    const restore = confirmation?.contains(document.activeElement);
+    const target = confirmation && sites.contains(confirmation) ? summary : status;
+    confirmation?.remove();
+    showSites(next);
+    if (restore) target.focus();
+  }
+  if (change) showAccess(next);
+  if (change || draft?.requestId !== displayed?.review?.requestId ||
+      draft?.fingerprint !== displayed?.review?.fingerprint || draft?.approved !== displayed?.review?.approved) {
+    showReview(next);
+    element("guidance").textContent = !origin ? "Open a regular HTTP or HTTPS website. If you just installed Workbench, reload the website."
+      : !authorized ? "Allowing access does not start Capture. Until you revoke access, an agent can start Capture in any regular tab on this origin."
+      : !sessionId ? "No active session in this tab. Capture starts only when an agent requests it."
+      : draft && !draft.approved ? "An agent has requested approval to send a Client Message."
+      : "An agent session is active in this tab.";
+    element("privacy").hidden = !origin || !review.hidden;
+  }
+  sites.hidden = false;
+  displayed = next;
+}
+
+async function request(command: Command) {
+  if (pending) return;
+  window.clearTimeout(refresh);
+  const current = ++revision;
+  pending = command.action !== "status";
+  try {
+    const message: SiteControlsRequest = { type: "lsew:site-controls", tabId, ...command };
+    const response: SiteControlsStatus = await chrome.runtime.sendMessage(message);
+    // An action can overtake a poll. Never repaint with the old grant or review.
+    if (current !== revision) return;
+    if (pending) actionError = response.error ?? "";
+    const error = response.error ?? actionError;
+    if (element("error").textContent !== error) element("error").textContent = error;
+    render(response);
+  } catch {
+    if (current !== revision) return;
+    element("error").textContent = "Could not check website access. Reopen Workbench to check the current state.";
+    render({ origin: null, authorized: false, sites: [] });
+  } finally {
+    if (current === revision) {
+      pending = false;
+      refresh = window.setTimeout(() => void request({ action: "status" }), 1000);
+    }
+  }
+}
+
+async function openPopup() {
+  try {
+    const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (active?.id === undefined) throw new Error();
+    tabId = active.id;
+    await request({ action: "status", reconnect: true });
+  } catch {
+    status.textContent = "Unavailable";
+    element("error").textContent = "Could not identify this tab. Open the website and try again.";
+  }
+}
+
+void openPopup();

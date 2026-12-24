@@ -8,6 +8,7 @@ import { resolveChromeExecutable } from "../support/chrome-extension-cdp";
 import { createBrowserFailureDiagnostics } from "../support/browser-failure-diagnostics.mjs";
 import { CHROME_ANALYTICS_TEST_ARGUMENTS } from "../support/browser-analytics-guard";
 import { ANALYTICS_PREFERENCE_KEY } from "../../src/extension/analytics/events";
+import { selectWorkbenchContext, type WorkbenchContext } from "../../.agents/skills/lightstreamer-workbench/references/chrome-context.mjs";
 import { CONTENT_BRIDGE_READY } from "../../src/bridge/messages";
 
 declare global {
@@ -22,7 +23,7 @@ test("extension reload retires the old content bridge without interrupting page 
   const extensionDir = resolve(root, process.env.LSEW_EXTENSION_DIR ?? "dist");
   const server = createServer((_request, response) => {
     response.setHeader("Content-Type", "text/html");
-    response.end('<!doctype html><html><head><title>Content bridge lifecycle fixture</title></head><body>Original application</body></html>');
+    response.end('<!doctype html><html><head><title>Content bridge lifecycle fixture</title></head><body>Original application<input aria-label="Draft"></body></html>');
   });
   const profile = await mkdtemp(join(tmpdir(), "lsew-context-lifecycle-"));
   let context: BrowserContext | undefined;
@@ -81,6 +82,15 @@ test("extension reload retires the old content bridge without interrupting page 
     }));
     await emitUpdates();
     await expect(page.locator("body")).toHaveAttribute("data-app-updates", "20");
+    // Seed the same stored website grant as the toolbar authorization journey.
+    const origin = new URL(page.url()).origin;
+    const extensionId = new URL(worker.url()).hostname;
+    const tabId = await worker.evaluate(async site => {
+      await chrome.storage.local.set({ "lsew.agent.allowedOrigins": [site] });
+      return (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id!;
+    }, origin);
+    await page.getByRole("textbox", { name: "Draft" }).fill("Keep my edits");
+    const loader = (await cdp.send("Page.getFrameTree")).frameTree.frame.loaderId;
     const retired = worker.waitForEvent("close", { timeout: 10_000 });
     await worker.evaluate(() => chrome.runtime.reload()).catch(error => {
       if (!/closed|destroyed/i.test(String(error))) throw error;
@@ -97,6 +107,57 @@ test("extension reload retires the old content bridge without interrupting page 
       expect(await extensionProbe.locator("body").innerText()).toContain('"manifest_version"');
     }).toPass({ timeout: 15_000 });
     await extensionProbe.close();
+
+    // A full extension reload leaves the invalidated isolated world behind.
+    // Open the action once to repair this document, without reloading the page.
+    const resolveWorld = async () => {
+      const contexts: WorkbenchContext[] = [];
+      await cdp.send("Runtime.disable");
+      const collect = ({ context }: { context: WorkbenchContext }) => { contexts.push(context); };
+      cdp.on("Runtime.executionContextCreated", collect);
+      try { await cdp.send("Runtime.enable"); }
+      finally { cdp.off("Runtime.executionContextCreated", collect); }
+      const { frame } = (await cdp.send("Page.getFrameTree")).frameTree;
+      const selected = await selectWorkbenchContext({
+        contexts, frameId: frame.id, origin, extensionId, tabId,
+        send: (method, params) => cdp.send(method, params)
+      });
+      return { selected, contexts };
+    };
+    expect((await resolveWorld()).selected).toBeNull();
+    const chromeSession = await context.browser()!.newBrowserCDPSession();
+    const { targetInfos } = await chromeSession.send("Target.getTargets", { filter: [{ type: "tab" }] });
+    const tab = targetInfos.find(target => target.url === page.url())!;
+    await chromeSession.send("Extensions.triggerAction", { id: extensionId, targetId: tab.targetId });
+    await expect.poll(async () => (await resolveWorld()).selected, { timeout: 5000 }).toBeTruthy();
+    const { selected, contexts } = await resolveWorld();
+    expect(contexts.filter(ctx => ctx.origin === "chrome-extension://" + extensionId)).toHaveLength(2);
+    expect((await cdp.send("Page.getFrameTree")).frameTree.frame.loaderId).toBe(loader);
+    await expect(page.getByRole("textbox", { name: "Draft" })).toHaveValue("Keep my edits");
+    expect(await page.evaluate(() => typeof Reflect.get(window, "lightstreamerWorkbench"))).toBe("undefined");
+    const invoke = async (name: string, args: object = {}) => {
+      const reply = await cdp.send("Runtime.evaluate", {
+        uniqueContextId: selected!, awaitPromise: true, returnByValue: true,
+        expression: `globalThis.lightstreamerWorkbench.callTool(${JSON.stringify(name)},${JSON.stringify(args)})`
+      });
+      expect(reply.exceptionDetails).toBeUndefined();
+      expect(reply.result.value.isError).not.toBe(true);
+      return reply.result.value.structuredContent;
+    };
+    expect((await invoke("list_sessions")).items).toEqual([]);
+    expect((await invoke("list_authorized_tabs")).items).toEqual([{ tabId, origin }]);
+    const { panelSessionId } = await invoke("start_session", { tabId, origin });
+    expect((await invoke("get_status", { panelSessionId })).inspectedPage.chromeTabId).toBe(tabId);
+    await emitUpdates();
+    await expect(page.locator("body")).toHaveAttribute("data-app-updates", "60");
+    await expect.poll(async () => (await invoke("query_evidence", {
+      panelSessionId, within: "page", where: { kind: ["ITEM-UPDATE"] }, limit: 1
+    })).totals.matching).toBe(20);
+    await invoke("stop_session", { panelSessionId });
+    expect((await invoke("list_sessions")).items).toEqual([]);
+    await chromeSession.detach();
+
+    // The ordinary navigation case must still work after an in-place repair.
     await page.reload();
     await contentBridgeReady();
     await emitUpdates();

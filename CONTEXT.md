@@ -69,7 +69,7 @@ An exact captured ordinal or ordinal range that could not enter any canonical Ev
 _Avoid_: Retention Advance, missing visible row
 
 **Panel Session**:
-The lifetime of one mounted Workbench panel, which owns one Event History and may contain multiple History Intervals separated by Clear. Reloading or remounting the panel starts a new Panel Session and never recovers the prior one.
+The lifetime of one Workbench runtime, which owns one Event History and may contain multiple History Intervals separated by Clear. A mounted panel and a toolbar-authorized agent running independently each own a separate Panel Session. Remounting the panel or starting again after an agent session ends creates a fresh Panel Session.
 _Avoid_: DevTools session, tab session, browser session
 
 **History Interval**:

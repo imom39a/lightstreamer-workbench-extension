@@ -10,7 +10,7 @@ export const AGENT_PROTOCOL_VERSION = 1;
 export type Message = Record<string, unknown>;
 export const AGENT_MAX_BYTES = 512 * 1024;
 export const AGENT_READ_CONTRACT = Object.freeze({ version: 2, defaultMaxBytes: 8192, maxBytes: 65536 });
-/** Budget the complete MCP CallToolResult, including its text and structured copies. */
+/** Budget the complete tool result, including its text and structured copies. */
 export const AGENT_RESPONSE_CONTRACT = Object.freeze({ defaultMaxBytes: 8192, maxBytes: 65536 });
 export type AgentPermission = "off" | "read" | "local";
 export type AgentArguments = Record<string, unknown>;
@@ -146,13 +146,11 @@ const bundleOperation: Schema = { oneOf: [
 ] };
 const rawInputSchemas = new Map<string, Schema>();
 export const AGENT_TOOLS = [
-  tool("list_panel_sessions", "List exact inspected Panel Sessions. Page with offset/limit; restart if connections change.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
-  tool("get_pairing_requests", "List authenticated pairing comparisons. The user must compare and approve in Workbench before confirmation.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
-  tool("confirm_pairing", "Confirm the exact comparison code after human approval in Workbench; then select a Panel Session.", { requestId: text, code: { type: "string", minLength: 9, maxLength: 9 } }, ["requestId", "code"], true),
+  tool("list_panel_sessions", "List Panel Sessions. Page with offset/limit. Restart on connection changes.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
   tool("get_status", "Read capability, Capture, Coverage, retention, read budgets and remaining service capacity.", {}),
-  tool("list_scope", "Page structural clients, Sessions, Subscriptions and items; continue with nextOffset.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
+  tool("list_scope", "Page clients, Sessions, Subscriptions and items with nextOffset.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
   tool("search_scope", "Search all structural Scopes without UI effects. Continue with only panelSessionId/cursor.", { text, kind: { type: "string", enum: ["page", "client", "session", "subscription", "item", "listener"] }, parentScopeId: text, limit: { ...integer(100), minimum: 1 }, cursor: text, maxBytes }),
-  tool("get_scope", "Read source/mode, item and declared fields via readContext, independently of injection. Page with schema.nextOffset as fieldOffset. Authoring capabilities/recovery are separate.", { scopeId: text, fieldOffset: integer(Number.MAX_SAFE_INTEGER), fieldLimit: { ...integer(32), minimum: 1 }, maxBytes }, ["scopeId"]),
+  tool("get_scope", "Read source, mode, item and declared fields via readContext without Injection. Use schema.nextOffset as fieldOffset.", { scopeId: text, fieldOffset: integer(Number.MAX_SAFE_INTEGER), fieldLimit: { ...integer(32), minimum: 1 }, maxBytes }, ["scopeId"]),
   tool("read_bundle", "Run 1–8 fixed read-only queries at one Evidence boundary. COMMAND reads require alignment; each error is explicit.", { pageEpoch: text, at: querySchema.at, operations: { type: "array", minItems: 1, maxItems: 8, items: bundleOperation }, workBudget, maxBytes }, ["pageEpoch", "operations"]),
   tool("generate_agent_candidates", "Expand a deterministic single-target matrix and validate the ordered plan. Publishes no document or Injection.", {
     pageEpoch: text, base: source, key: text, keys: { type: "array", minItems: 1, maxItems: 32, items: text },
@@ -216,7 +214,7 @@ function missingAgentResultSchema(name: string): never {
   throw new Error(`Tool ${name} requires an explicit agent success contract.`);
 }
 function tool<N extends string>(name: N, description: string, properties: Record<string, Schema>, required: string[] = [], mutation = false) {
-  const global = ["list_panel_sessions", "get_pairing_requests", "confirm_pairing"].includes(name);
+  const global = name === "list_panel_sessions";
   const successSchema = preciseAgentSuccess(name, identity, readPoint, assertion) ?? (name === "get_status" ? { type: "object", additionalProperties: true, required: ["protocolVersion", "panelSessionId", "permission", "capabilities", "readContract", "responseContract", "pageEpoch", "visible", "capture", "history", "serviceCapacity"], properties: { protocolVersion: { const: AGENT_PROTOCOL_VERSION }, panelSessionId: text, permission: { enum: ["read", "local"] }, capabilities: { type: "array", items: text }, readContract: { type: "object", required: ["version", "defaultMaxBytes", "maxBytes"] }, responseContract: { type: "object", required: ["defaultMaxBytes", "maxBytes"] }, pageEpoch: { oneOf: [text, { type: "null" }] }, visible: { type: "boolean" }, capture: { type: "object", required: ["operation", "coverage"] }, history: { type: "object", required: ["phase", "retained"] }, serviceCapacity: statusServiceCapacity } }
   : name === "abort_server_injection" ? object({ aborted: { type: "boolean", enum: [true] } }, ["aborted"])
   : name === "prepare_local_injection" || name === "prepare_scenario" || name === "update_agent_document" ? documentPreviewSuccess
@@ -302,7 +300,7 @@ function tool<N extends string>(name: N, description: string, properties: Record
   const openWorld = ["execute_local_injection", "execute_server_injection", "control_scenario"].includes(name);
   const inputSchema = object(global ? properties : { panelSessionId: text, ...properties }, global ? required : ["panelSessionId", ...required]);
   rawInputSchemas.set(name, inputSchema);
-  return { name, description, inputSchema: compactAgentSchema(inputSchema), outputSchema: compactAgentSchema(outputSchema), annotations: { readOnlyHint: !mutation, destructiveHint: destructive, idempotentHint: !["execute_local_injection", "execute_server_injection", "control_scenario"].includes(name), openWorldHint: openWorld }, mutation };
+  return { name, description, inputSchema: compactAgentSchema(inputSchema, { explicitProperties: true }), outputSchema: compactAgentSchema(outputSchema), annotations: { readOnlyHint: !mutation, destructiveHint: destructive, idempotentHint: !["execute_local_injection", "execute_server_injection", "control_scenario"].includes(name), openWorldHint: openWorld }, mutation };
 }
 export function validateAgentCall(name: string, args: unknown): asserts args is AgentArguments {
   const definition = AGENT_TOOLS.find(tool => tool.name === name);

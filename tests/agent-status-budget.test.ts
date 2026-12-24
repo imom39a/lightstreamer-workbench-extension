@@ -1,21 +1,11 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { createServer } from "node:net";
-import { once } from "node:events";
-import { existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { WebSocket } from "ws";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { startPortableBroker } from "../src/agent/companion/portable-broker";
-import { AGENT_PROTOCOL_VERSION } from "../src/agent/protocol";
 import { createIndexedDbEventHistory } from "../src/core/event-history-indexeddb";
 import type { EventHistory } from "../src/core/event-history-authoritative";
 import type { LightstreamerEventEnvelope } from "../src/core/event-envelope";
 import { createFilter } from "../src/core/filter-algebra";
-import { createAgentService } from "../src/extension/panel/agent-service";
 import { createWorkbenchRuntime, type WorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
+import { connectBrowserFixture } from "./support/browser-agent-fixture";
 
 const histories: EventHistory[] = [];
 
@@ -23,15 +13,9 @@ afterEach(async () => {
   await Promise.all(histories.splice(0).map(history => history.close()));
 });
 
-describe("MCP status response budget", () => {
-  it("keeps IndexedDB diagnostics out of MCP context while preserving explicit Evidence reads", async () => {
+describe("agent status response budget", () => {
+  it("keeps IndexedDB diagnostics out of agent context while preserving explicit Evidence reads", async () => {
     Object.assign(globalThis, { indexedDB: new IDBFactory(), IDBKeyRange });
-    if (!process.env.LSEW_AGENT_TEST_CLI) {
-      execFileSync(process.execPath, [join(process.cwd(), "scripts/build-agent.mjs")], { cwd: process.cwd(), stdio: "pipe" });
-    }
-    const cli = process.env.LSEW_AGENT_TEST_CLI ?? join(process.cwd(), "agent/dist/cli.mjs");
-    expect(existsSync(cli), `build the companion first with npm run agent:build (${cli})`).toBe(true);
-
     const history = await createIndexedDbEventHistory({ panelSessionId: `agent-status-budget-${Date.now()}` });
     histories.push(history);
     await appendRealisticEvidence(history, 265);
@@ -47,7 +31,7 @@ describe("MCP status response budget", () => {
     expect(JSON.stringify(history.status())).toContain("lastCoherentQuery");
 
     const runtime = createWorkbenchRuntime({ history, captureStatus: "capturing" });
-    const mcp = await connectRealMcp(runtime, cli);
+    const agent = connectMeasuredBrowser(runtime);
     try {
       await waitFor(() => runtime.agent!.scopeSearchSnapshot().nodes.filter(node => node.kind === "subscription").length >= 9, "runtime topology replays all nine Subscriptions");
       const warmedCache = await history.query!({
@@ -62,8 +46,8 @@ describe("MCP status response budget", () => {
       expect(cachedStatus).toContain("status-search-text-sentinel");
 
       const focusedNodeBefore = runtime.getSnapshot().scope.focusedNodeId;
-      const status = await mcp.call("get_status", { panelSessionId: mcp.panelSessionId });
-      expect(mcp.bytes("get_status")).toBeLessThanOrEqual(8192);
+      const status = await agent.call("get_status", { panelSessionId: agent.panelSessionId });
+      expect(agent.bytes("get_status")).toBeLessThanOrEqual(8192);
       const statusJson = JSON.stringify(status).toLowerCase();
       for (const secret of ["status-search-text-sentinel", "captured-field-sentinel", "client-message-sentinel", "client-message-response-sentinel", "raw-envelope-sentinel"]) {
         expect(statusJson).not.toContain(secret);
@@ -71,28 +55,28 @@ describe("MCP status response budget", () => {
       expect(statusJson).not.toContain("lastcoherentquery");
       expect(statusJson).not.toContain("searchtext");
       expect(status.readContract.version).toBe(2);
-      console.log(JSON.stringify({ proof: "indexeddb+runtime+stdio-mcp-status-budget", statusResponseBytes: mcp.bytes("get_status"), cachedHistoryStatusBytes: new TextEncoder().encode(cachedStatus).byteLength }));
+      console.log(JSON.stringify({ proof: "indexeddb+runtime+browser-agent-status-budget", statusResponseBytes: agent.bytes("get_status"), cachedHistoryStatusBytes: new TextEncoder().encode(cachedStatus).byteLength }));
 
-      const firstScopes = await mcp.call("list_scope", { panelSessionId: mcp.panelSessionId, limit: 100 });
-      expect(mcp.bytes("list_scope")).toBeLessThanOrEqual(8192);
+      const firstScopes = await agent.call("list_scope", { panelSessionId: agent.panelSessionId, limit: 100 });
+      expect(agent.bytes("list_scope")).toBeLessThanOrEqual(8192);
       expect(firstScopes.total).toBeGreaterThanOrEqual(9);
       expect(firstScopes.nodes.length).toBeGreaterThan(0);
       expect(firstScopes).toHaveProperty("nextOffset");
       if (typeof firstScopes.nextOffset === "number") {
-        const remainingScopes = await mcp.call("list_scope", { panelSessionId: mcp.panelSessionId, offset: firstScopes.nextOffset, limit: 100 });
-        expect(mcp.bytes("list_scope")).toBeLessThanOrEqual(8192);
+        const remainingScopes = await agent.call("list_scope", { panelSessionId: agent.panelSessionId, offset: firstScopes.nextOffset, limit: 100 });
+        expect(agent.bytes("list_scope")).toBeLessThanOrEqual(8192);
         expect(remainingScopes.nodes.length).toBeGreaterThan(0);
         expect(remainingScopes.total).toBe(firstScopes.total);
         expect(remainingScopes.nodes[0].id).not.toBe(firstScopes.nodes[0].id);
       }
 
-      const queried = await mcp.call("query_evidence", {
-        panelSessionId: mcp.panelSessionId,
+      const queried = await agent.call("query_evidence", {
+        panelSessionId: agent.panelSessionId,
         within: "page",
         limit: 5,
         fields: ["quantity", "state"]
       });
-      expect(mcp.bytes("query_evidence")).toBeLessThanOrEqual(8192);
+      expect(agent.bytes("query_evidence")).toBeLessThanOrEqual(8192);
       expect(queried.evidence.length).toBeGreaterThan(0);
       expect(queried.evidence.length).toBeLessThanOrEqual(5);
       expect(queried.readPoint.committedEvidenceBoundary.sequence).toBe(265);
@@ -100,7 +84,7 @@ describe("MCP status response budget", () => {
       expect(JSON.stringify(queried).toLowerCase()).not.toContain("captured-field-sentinel");
       expect(runtime.getSnapshot().scope.focusedNodeId).toBe(focusedNodeBefore);
     } finally {
-      await mcp.close();
+      await agent.close();
       await runtime.disposeAndWait();
     }
   }, 120_000);
@@ -155,66 +139,18 @@ async function waitFor(check: () => boolean, description: string, timeoutMs = 15
   }
 }
 
-async function freePort() {
-  const server = createServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Could not allocate an ephemeral port.");
-  const port = address.port;
-  await new Promise<void>(resolve => server.close(() => resolve()));
-  return port;
-}
-
-async function connectRealMcp(runtime: WorkbenchRuntime, cli: string) {
-  const extensionId = "b".repeat(32);
-  const port = await freePort();
-  const panelSessionId = `mcp-status-budget-${port}`;
-  const broker = await startPortableBroker({ auth: "off", port }, extensionId);
-  const panel = new WebSocket(`ws://127.0.0.1:${port}/workbench`, { headers: { Origin: `chrome-extension://${extensionId}` } });
-  const queue: Record<string, any>[] = [];
-  const readers: ((value: Record<string, any>) => void)[] = [];
-  panel.on("message", data => {
-    const message = JSON.parse(data.toString());
-    const reader = readers.shift();
-    if (reader) reader(message);
-    else queue.push(message);
-  });
-  const nextPanelMessage = () => queue.length ? Promise.resolve(queue.shift()!) : new Promise<Record<string, any>>(resolve => readers.push(resolve));
-  await once(panel, "open");
-  panel.send(JSON.stringify({ type: "connect", role: "panel", auth: "off" }));
-  expect(await nextPanelMessage()).toEqual({ type: "connected", auth: "off", identity: expect.objectContaining({ protocolVersion: 1, readContractVersion: 2 }) });
-  panel.send(JSON.stringify({ role: "panel", protocolVersion: AGENT_PROTOCOL_VERSION, panelSessionId, permission: "read" }));
-  expect(await nextPanelMessage()).toEqual({ type: "ready" });
-
-  const service = createAgentService(runtime.agent!, panelSessionId, () => "read");
-  panel.on("message", data => {
-    const message = JSON.parse(data.toString()) as Record<string, any>;
-    if (message.type || typeof message.id !== "string") return;
-    void service.call(message.name, message.args).then(
-      result => panel.send(JSON.stringify({ id: message.id, result })),
-      error => panel.send(JSON.stringify({ id: message.id, error: error instanceof Error ? error.message : String(error) }))
-    );
-  });
-
-  const client = new Client({ name: "mcp-status-budget-proof", version: "1" });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [cli, "mcp", "--extension-id", extensionId, "--port", String(port)],
-    env: { LSEW_AGENT_CONNECTION: "" },
-    stderr: "inherit"
-  });
-  await client.connect(transport);
+function connectMeasuredBrowser(runtime: WorkbenchRuntime) {
+  const { panelSessionId, client, close } = connectBrowserFixture(runtime.agent!);
   const responseBytes = new Map<string, number>();
   return {
     panelSessionId,
     call: async (name: string, args: Record<string, unknown> = {}) => {
-      const result = await client.callTool({ name, arguments: args });
+      const result = await client.callTool(name, args);
       responseBytes.set(name, new TextEncoder().encode(JSON.stringify({ content: result.content, structuredContent: result.structuredContent })).byteLength);
-      if (result.isError) throw new Error(`${name}: ${JSON.stringify(result.structuredContent ?? result.content)}`);
-      return result.structuredContent ?? JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+      if (result.isError) throw new Error(`${name}: ${JSON.stringify(result.structuredContent)}`);
+      return result.structuredContent as Record<string, any>;
     },
     bytes: (name: string) => responseBytes.get(name) ?? 0,
-    close: async () => { await client.close(); panel.close(); broker.close(); }
+    close
   };
 }

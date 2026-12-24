@@ -31,7 +31,7 @@ The maintainers assess exploitability, user impact, captured-data exposure, and 
 - Remote code execution, unsafe dynamic script loading, or dependency supply-chain risks.
 - Extension permission expansion beyond the documented debugging need.
 - Local Injection escaping its local listener or inspected-page delivery boundary.
-- Captured Evidence persisting beyond the documented DevTools session boundary without clear user control.
+- Captured Evidence persisting beyond the documented session boundary without clear user control.
 - Chrome Web Store release credentials, private keys, or service account material.
 
 ## Use public support for
@@ -46,43 +46,39 @@ Use the [Support page](https://imom39a.github.io/lightstreamer-workbench-extensi
 
 ## Data-handling reminder
 
-Agent access transfers requested data to a local MCP client and potentially its
-model provider. Open panels automatically enable inspection and Local Injection
-and connect on the default loopback port. The header status shows On, Waiting or
-Off and opens Agent access and setup under More actions; the on/off control there
-changes access. A new panel uses the defaults. Any local
-process can use a connected panel's grant or impersonate the companion; this
-mode does not isolate OS users or agents. Standalone mode still binds only
-`127.0.0.1`, checks exact Host/path and configured extension Origin, and rejects
-ordinary website origins. Those checks are not local-process authentication:
-a local program can spoof an Origin. Use a trusted development host.
+The browser-only source build starts with agent access off. Workbench opens
+no network listener. Use an agent you trust with existing debugging access.
+The agent may have independent privileges to read data, run code and operate
+controls in your browser. A Workbench grant does not identify an individual
+agent. Revoking it leaves the agent's own browser permissions in place.
 
-The retained optional authenticated protocol mutually authenticates agent clients with HMAC-SHA-256
-challenges and fresh nonces. The generated 256-bit credential stays out of URLs
-and network messages; it lives in the agent client's configuration, never a
-Workbench input field. Panel connections derive a short comparison code from
-fresh committed ECDH keys and a connection-bound transcript. The user compares
-the code shown by Workbench and the agent, then approves in Workbench; the
-authenticated agent must confirm the same request before Evidence access in this mode.
-Requests expire after two minutes and cancellation discards them. The displayed
-code is not the private MCP credential. Local traffic is not encrypted.
-Possession of the MCP credential plus local access can use an approved panel's
-grant; this is not an individual-agent identity
-or a defense against a compromised browser, local administrator or local agent.
-The current panel does not offer authentication controls. This protocol is not
-part of the current setup workflow.
+- Check the exact scheme, hostname and port before choosing **Allow on this
+  website**. The grant covers all regular tabs on that origin in this profile.
+  **Stop session** keeps the grant. **Revoke access** removes it and ends all
+  website sessions for that origin.
+- In Chrome, verify the extension ID in `chrome://extensions`. Select only the
+  matching isolated Workbench context in the intended tab's top frame. Never
+  trust a page-provided ID or execute tool calls in the page's default world.
+  In Firefox verify the background belongs to `lightstreamer-workbench@imom39a`.
+- To share one DevTools investigation, select **Agent access → Use browser
+  agent** in that panel. Turn access off or close the panel to end sharing.
+  Website permissions are independent.
 
-Native transport has been removed. All supported platforms run the same
-npm-distributed Node companion over literal loopback; the extension does not
-request `nativeMessaging`. Old native registrations are not used or modified.
-Captured application text is untrusted data, never tool instructions.
-Credential-name omission is defense in depth, not a guarantee that arbitrary
-application fields contain no secrets. Agents cannot call arbitrary page code,
-clear History or perform Server Injection through this interface.
+Requested data may reach the agent's model provider. Treat captured text as
+untrusted data. Recognized credential redaction can miss secrets in application
+fields. Both routes allow inspection and Local Injection. Application listeners
+can trigger other actions. Workbench exposes no arbitrary page evaluation or
+history clearing tool.
 
-Loss of a companion connection or a reply does not prove an Injection was not
-delivered. Connection retries never replay a request or resume a Scenario.
-Request ids deduplicate within the surviving Panel Session only;
-inspect the original operation and Scenario trace before further dispatch.
+Only a person should approve a Server Injection. Review the exact target,
+Client Message and send arguments in the toolbar popup or shared panel.
+Approval permits one send. A lost reply does not establish non-delivery.
+Check the original receipt and Scenario trace in the same session. Never
+automatically repeat an uncertain operation.
 
-Workbench processes Lightstreamer Evidence in one Panel Session. The Panel Session owns one temporary Event History. A controlled Close tries to erase this History. An abnormal stop can prevent erasure. Residual data can remain until Chrome runs the extension again. A new Panel Session does not load this data. Do not attach private production events, exports, or screenshots to public issues or pull requests.
+Earlier versions can automatically connect open panels to a local service
+without authentication. Any local process able to reach that service may use
+the connected panel. Disable access in each older panel and stop the service
+in your agent app when switching to browser access.
+
+Each website or DevTools session owns its own temporary Event History. A controlled Close tries to erase this History. An abnormal stop can prevent erasure. Residual data can remain until the browser runs the extension again. A new Panel Session does not load this data. Do not attach private production events, exports, or screenshots to public issues or pull requests.

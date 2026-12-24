@@ -17,6 +17,8 @@ import {
   isRuntimeReinjectResultMessage,
   isTopologySyncFrame
 } from "../bridge/messages";
+import { SITE_PORT, SITE_PROBE, SITE_TOOL_CALL, SITE_TOOL_LIST } from "../bridge/site-agent";
+import { copyArguments } from "../bridge/tool-arguments";
 
 const PAGE_REINJECT_TIMEOUT_MS = 5000;
 const runtime = typeof chrome === "undefined" ? undefined : chrome.runtime;
@@ -26,20 +28,103 @@ let active = false;
 // forward everything: an early page Capture must not be lost to a slow reply.
 let panelAttachment: "unknown" | "attached" | "detached" = "unknown";
 let panelAttachmentRevision = Number.NEGATIVE_INFINITY;
+let site: { port: chrome.runtime.Port; id: string } | undefined;
+let documentKey: string | undefined;
+let removeTabTools: (() => void) | undefined;
 
-if (runtime?.sendMessage && runtime.onMessage) {
+// A toolbar repair can race the manifest script. Keep the live owner in
+// this extension's isolated world so a second evaluation preserves its port.
+const bridgeKey = Symbol.for("lightstreamer-workbench.content-bridge");
+const world = globalThis as typeof globalThis & {
+  [bridgeKey]?: { runtime: typeof chrome.runtime; retire(): void };
+};
+if (runtime?.sendMessage && runtime.onMessage && world[bridgeKey]?.runtime !== runtime) {
+  world[bridgeKey]?.retire();
   active = true;
+  world[bridgeKey] = { runtime, retire: retireBridge };
   try {
     runtime.onMessage.addListener(onRuntimeMessage);
+    runtime.onConnect?.addListener(acceptSitePort);
     window.addEventListener("message", onPageMessage);
     window.addEventListener("pageshow", onPageShow);
     // Transient readiness signal for browser tests; production does not read it
     // and, unlike a DOM attribute, it leaves no state in the page document.
     window.postMessage({ type: CONTENT_BRIDGE_READY }, "*");
     queryPanelAttachment();
+    if (active && window === window.top && /^https?:$/.test(location.protocol) &&
+        runtime.getURL?.("").startsWith("chrome-extension://")) {
+      removeTabTools = installTabTools(runtime);
+    }
   } catch (error) {
-    handleRuntimeError(error);
+    retireBridge();
+    if (!isInvalidatedContext(error)) throw error;
   }
+}
+
+function currentDocumentKey() {
+  return documentKey ??= Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+}
+
+// Only the extension's isolated world gets this handle. Never listen for tool
+// calls on the shared DOM or forward tool results through the page bridge.
+function installTabTools(extension: typeof chrome.runtime) {
+  async function request(message: object) {
+    if (!active) throw new Error("Workbench disconnected from this document.");
+    try {
+      return await extension.sendMessage({ ...message, documentKey: currentDocumentKey() });
+    } catch (error) {
+      retireIfInvalidated(error);
+      throw error; // A lost response is not permission to retry a mutation.
+    }
+  }
+  Object.defineProperty(globalThis, "lightstreamerWorkbench", {
+    configurable: true,
+    value: Object.freeze({
+      listTools: () => request({ type: SITE_TOOL_LIST }),
+      async callTool(name: string, args: Record<string, unknown> = {}) {
+        if (typeof name !== "string") throw new TypeError("Expected a tool name.");
+        return request({ type: SITE_TOOL_CALL, name, args: copyArguments(args) });
+      }
+    })
+  });
+  return () => { Reflect.deleteProperty(globalThis, "lightstreamerWorkbench"); };
+}
+
+// A direct port is bound to this top-level document, not just a reusable
+// tab id. The website never gets the port, authorization or tool interface.
+function acceptSitePort(port: chrome.runtime.Port) {
+  if (!active || !runtime || port.name !== SITE_PORT || port.sender?.id !== runtime.id) return;
+  function detach() {
+    if (site?.port === port) site = undefined;
+    window.removeEventListener("pagehide", leave);
+  }
+  function leave() {
+    detach();
+    port.disconnect();
+  }
+  function send(value: unknown) {
+    if (site?.port !== port) return;
+    try { port.postMessage(value); } catch { detach(); }
+  }
+  window.addEventListener("pagehide", leave, { once: true });
+  port.onDisconnect.addListener(detach);
+  port.onMessage.addListener(message => {
+    if (message?.type === "attach") {
+      if (!active || !documentKey || message.documentKey !== documentKey || message.origin !== location.origin ||
+          typeof message.panelSessionId !== "string" || window !== window.top) { leave(); return; }
+      site?.port.disconnect();
+      site = { port, id: message.panelSessionId };
+      send({ type: "ready" });
+      window.postMessage({ type: PAGE_CAPTURE_SYNC_REQUEST, panelSessionId: site.id }, "*");
+      return;
+    }
+    if (!active || site?.port !== port) return;
+    if (message?.type === "check") { send({ type: "alive" }); return; }
+    if (isContentReinjectRequestMessage(message) && message.panelSessionId === site.id) {
+      void forwardReinjectionToPage(message.requestId, site.id, message.draft)
+        .then(result => send({ type: CONTENT_REINJECT_RESULT, panelSessionId: message.panelSessionId, result }));
+    }
+  });
 }
 
 function onPageMessage(event: MessageEvent) {
@@ -47,7 +132,7 @@ function onPageMessage(event: MessageEvent) {
     return;
   }
 
-  if (panelAttachment === "detached" && isUnscopedCaptureCandidate(event.data)) {
+  if (!site && panelAttachment === "detached" && isUnscopedCaptureCandidate(event.data)) {
     // No panel can receive live Capture for this tab. Skip validation and the
     // runtime hop; a later panel learns current topology through sync.
     return;
@@ -55,6 +140,10 @@ function onPageMessage(event: MessageEvent) {
 
   if (isCaptureMessage(event.data)) {
     const panelSessionId = event.data.panelSessionId;
+    if (site && (!panelSessionId || site.id === panelSessionId)) {
+      try { site.port.postMessage(event.data); } catch { site = undefined; }
+      if (panelSessionId || panelAttachment === "detached") return;
+    }
     sendRuntimeMessage({
       type: RUNTIME_CAPTURE_MESSAGE,
       ...(panelSessionId ? { panelSessionId } : {}),
@@ -65,6 +154,10 @@ function onPageMessage(event: MessageEvent) {
 
   if (isTopologySyncFrame(event.data)) {
     const panelSessionId = event.data.panelSessionId;
+    if (site?.id === panelSessionId) {
+      try { site.port.postMessage(event.data); } catch { site = undefined; }
+      return;
+    }
     sendRuntimeMessage({
       type: RUNTIME_TOPOLOGY_SYNC_FRAME,
       panelSessionId,
@@ -73,8 +166,16 @@ function onPageMessage(event: MessageEvent) {
   }
 }
 
-function onRuntimeMessage(message: unknown): false {
+function onRuntimeMessage(message: unknown, _sender?: chrome.runtime.MessageSender, respond?: (value: unknown) => void): false {
   if (!active) {
+    return false;
+  }
+  if (message && typeof message === "object" && "type" in message && message.type === SITE_PROBE) {
+    if (window === window.top && /^https?:$/.test(location.protocol)) {
+      respond?.({ origin: location.origin, documentKey: currentDocumentKey(),
+        ...("documentKey" in message && message.documentKey === documentKey
+          ? { urlWithoutQuery: location.origin + location.pathname } : {}) });
+    }
     return false;
   }
 
@@ -208,10 +309,17 @@ function retireBridge(): void {
     return;
   }
   active = false;
+  if (world[bridgeKey]?.retire === retireBridge) {
+    delete world[bridgeKey];
+    removeTabTools?.();
+  }
+  try { site?.port.disconnect(); } catch { /* Already invalidated. */ }
+  site = undefined;
   window.removeEventListener("message", onPageMessage);
   window.removeEventListener("pageshow", onPageShow);
   try {
     runtime?.onMessage.removeListener?.(onRuntimeMessage);
+    runtime?.onConnect?.removeListener(acceptSitePort);
   } catch {
     // Chrome can also reject listener removal after invalidating the context.
   }

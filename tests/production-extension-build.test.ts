@@ -30,6 +30,8 @@ describe("production built-extension boundary", () => {
     const manifest = JSON.parse(await readFile(resolve(outputDirectory, "manifest.json"), "utf8")) as {
       manifest_version: number;
       devtools_page: string;
+      action: { default_popup: string };
+      permissions: string[];
       content_scripts: Array<{ js?: string[] }>;
     };
     const panelSource = await readFile(resolve(outputDirectory, "extension/panel/index.js"), "utf8");
@@ -41,6 +43,12 @@ describe("production built-extension boundary", () => {
     expect(output).toContain("Verified release extension build");
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.devtools_page).toBe("devtools.html");
+    expect(manifest.action.default_popup).toBe("extension/toolbar/index.html");
+    expect(manifest.permissions).toEqual(expect.arrayContaining(["activeTab", "scripting", "storage"]));
+    const popup = await readFile(resolve(outputDirectory, manifest.action.default_popup), "utf8");
+    expect(popup).toContain("Allow on this website");
+    expect(popup).toContain("Revoke access");
+    expect(popup).toContain("Approve Client Message");
     expect(manifest.content_scripts.flatMap((entry) => entry.js ?? [])).toEqual([
       "injected/lightstreamer-instrumentation.js",
       "content/content-script.js"

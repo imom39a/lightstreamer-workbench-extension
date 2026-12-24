@@ -43,7 +43,7 @@ function investigation(runtime: WorkbenchRuntime) {
   return { scope: snapshot.scopeId, filter: snapshot.evidence.investigation.filter, find: snapshot.evidence.find, selection: snapshot.selectionEventId, focused: snapshot.evidence.focusedEventId, context: snapshot.contextId, capture: snapshot.captureStatus };
 }
 
-describe("MCP companion search", () => {
+describe("Browser agent search", () => {
   it("explains missing name excerpts without claiming PII redaction", async () => {
     const { call } = await fixture([event(1, { update: { ...event(1).update!, fields: { command: "ADD", key: "row-1", qty: "Clifford" } } })]);
     const compact = await call("search_evidence", { within: "page", text: "Clifford" });

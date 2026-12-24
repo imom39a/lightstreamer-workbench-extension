@@ -19,7 +19,10 @@ import {
 } from "../bridge/messages";
 import { registerAnalyticsService } from "./analytics/background";
 
+import { registerSiteAgents } from "./site-agent";
+
 registerAnalyticsService();
+if (chrome.action) registerSiteAgents();
 
 type PanelRegistration = {
   tabId: number;

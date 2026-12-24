@@ -27,7 +27,9 @@ for (const visual of matrix) {
 async function openScenario(page: Page, visual: VisualCase): Promise<void> {
   await page.setViewportSize(visual.viewport);
   await page.emulateMedia({ colorScheme: visual.theme, forcedColors: visual.forcedColors ? "active" : "none" });
-  await page.goto(`/?scenario=${visual.production.scenario}&theme=${visual.theme}`);
+  // The committed matrix depicts a session with browser access already on.
+  // agent-access.spec.ts covers a fresh panel and the deliberate Off → On transition.
+  await page.goto(`/?scenario=${visual.production.scenario}&theme=${visual.theme}&agent=ready`);
   await expect(page.locator("html")).toHaveAttribute("data-react-scene-ready", "true");
   await warmVisualRenderer(page, ".workbench-react");
   const workbench = page.locator(".workbench-react");

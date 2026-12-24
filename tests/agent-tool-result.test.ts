@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { agentToolFailure, agentToolResult } from "../src/agent/companion/tool-result";
+import { agentToolFailure, agentToolResult } from "../src/agent/tool-result";
 
-describe("MCP structured results", () => {
+describe("agent structured results", () => {
   it("preserves object JSON text while exposing the same structured result", () => {
     const value = { readPoint: { interval: "one" }, evidence: [] };
     expect(agentToolResult(value)).toEqual({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
@@ -10,7 +10,7 @@ describe("MCP structured results", () => {
     expect(agentToolResult([{ panelSessionId: "one" }]).structuredContent).toEqual({ items: [{ panelSessionId: "one" }] });
     expect(agentToolResult(null)).toEqual({ content: [{ type: "text", text: "null" }], structuredContent: { value: null } });
   });
-  it.each(["CURSOR_EXPIRED", "TARGET_CHANGED", "TARGET_RETIRED", "ACCESS_REVOKED", "OPERATION_BUDGET_EXCEEDED", "COMPANION_INCOMPATIBLE"])("exposes stable recoverable %s errors without authorizing effects", code => {
+  it.each(["CURSOR_EXPIRED", "TARGET_CHANGED", "TARGET_RETIRED", "ACCESS_REVOKED", "OPERATION_BUDGET_EXCEEDED"])("exposes stable recoverable %s errors without authorizing effects", code => {
     expect(agentToolFailure(new Error(`${code}: inspect and deliberately recover`)).structuredContent.error).toMatchObject({ code, automaticRetry: false });
   });
   it("exposes canonical errors without permitting automatic execution retries", () => {

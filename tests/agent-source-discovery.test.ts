@@ -1,8 +1,6 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMcpServer } from "../src/agent/companion/mcp";
-import type { CompanionChannel } from "../src/agent/portable-channel";
+import { checkedBrowserClient } from "./support/browser-agent-client";
+import type { BrowserChannel } from "../src/agent/browser-channel";
 import { createInMemoryEventHistory } from "../src/core/event-history-authoritative";
 import type { LightstreamerEventEnvelope } from "../src/core/event-envelope";
 import { createAgentService } from "../src/extension/panel/agent-service";
@@ -37,16 +35,13 @@ async function fixture(mode: string, options: { fieldSchema?: string; fields?: s
   await vi.waitFor(() => expect(runtime.getSnapshot().evidence.loading).toBe(false));
   const service = createAgentService(runtime.agent!, "panel", () => "read");
   let receive: (message: Record<string, unknown>) => void = () => {};
-  const channel: CompanionChannel = {
+  const channel: BrowserChannel = {
     send(message) { if (message.id && typeof message.name === "string") void service.call(message.name, message.args).then(result => receive({ id: message.id, result }), error => receive({ id: message.id, error: error instanceof Error ? error.message : String(error) })); },
     onMessage(callback) { receive = callback; }, onClose() {}, close() {}
   };
-  const server = createMcpServer(channel), client = new Client({ name: "unfamiliar-source-discovery", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-  cleanup.push(async () => { await client.close(); await server.close(); });
-  await client.listTools();
-  const envelope = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: { panelSessionId: "panel", ...args } });
+  const client = checkedBrowserClient(channel);
+  cleanup.push(async () => { channel.close(); });
+  const envelope = (name: string, args: Record<string, unknown> = {}) => client.callTool(name, { panelSessionId: "panel", ...args });
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
     const result = await envelope(name, args);
     expect(result.isError, `${name}: ${JSON.stringify(result)}`).not.toBe(true);
@@ -67,7 +62,7 @@ async function fixture(mode: string, options: { fieldSchema?: string; fields?: s
   return { runtime, history, call, envelope, profileSource, metric, fields };
 }
 
-describe("unfamiliar Lightstreamer source discovery through MCP", () => {
+describe("unfamiliar Lightstreamer source discovery through browser tools", () => {
   it.each(["COMMAND", "MERGE", "DISTINCT", "RAW"])("learns %s schema independently of injection and answers a typed field question", async mode => {
     const { runtime, call, profileSource, metric, fields } = await fixture(mode);
     const originalScope = runtime.getSnapshot().scopeId;

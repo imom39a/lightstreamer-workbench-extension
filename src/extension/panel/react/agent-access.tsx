@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type Ref } from "react";
+import { useSyncExternalStore, type Ref, type RefObject } from "react";
 import { UNAVAILABLE_AGENT_CONNECTION, type AgentConnection } from "../agent-connection";
 
 export function AgentAccessStatus({ connection = UNAVAILABLE_AGENT_CONNECTION, disabled, expanded, onOpen }: {
@@ -8,12 +8,11 @@ export function AgentAccessStatus({ connection = UNAVAILABLE_AGENT_CONNECTION, d
   onOpen: (trigger: HTMLButtonElement) => void;
 }) {
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
-  const ready = state.enabled && state.status === "connected" && state.permission !== "off";
-  const label = !state.enabled ? "Off" : ready ? "On" : "Waiting";
+  const label = state.status === "connected" ? "On" : state.enabled ? "Waiting" : "Off";
   const unavailable = connection === UNAVAILABLE_AGENT_CONNECTION;
   return <button className="workbench-react__agent-access" type="button" aria-expanded={expanded}
     aria-controls={!disabled && !unavailable ? "workbench-context" : undefined} disabled={disabled || unavailable}
-    title={`${!state.enabled ? "Agent access is disabled." : ready ? "Companion connected. Agent access is ready." : "Agent access is enabled but the companion connection is not ready."} ${unavailable ? "Agent connection is unavailable in this view." : disabled ? "Close the current document to open Agent access controls under More actions." : "Open Agent access controls and setup instructions under More actions."}`}
+    title={`${state.detail} ${unavailable ? "" : disabled ? "Close the current document to open Agent access controls." : "Open Agent access and setup under More actions."}`.trim()}
     onClick={event => onOpen(event.currentTarget)}>
     Agent access {label}
   </button>;
@@ -23,17 +22,20 @@ export function AgentAccessStatus({ connection = UNAVAILABLE_AGENT_CONNECTION, d
 export function AgentAccess({ connection = UNAVAILABLE_AGENT_CONNECTION, detailsRef, controlRef }: {
   connection?: AgentConnection;
   detailsRef?: Ref<HTMLDetailsElement>;
-  controlRef?: Ref<HTMLButtonElement>;
+  controlRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
-  return <details id="workbench-agent-access" ref={detailsRef} className="workbench-react__usage-analytics">
+  return <details id="workbench-agent-access" ref={detailsRef} className="workbench-react__usage-analytics"
+    onToggle={({ currentTarget }) => {
+      if (currentTarget.open) currentTarget.scrollIntoView?.({ block: "nearest" });
+    }}>
     <summary>Agent access and setup</summary>
     <p><button ref={controlRef} type="button" disabled={connection === UNAVAILABLE_AGENT_CONNECTION}
-      onClick={() => state.enabled ? connection.disconnect() : connection.connect()}>
-      {state.enabled ? "Turn agent access off" : "Turn agent access on"}
+      onClick={() => state.enabled ? connection.disconnect() : connection.useBrowserAgent()}>
+      {state.enabled ? "Turn agent access off" : "Use browser agent"}
     </button></p>
     <p role="status">{state.detail}</p>
-    <p>When connected, local processes can read Evidence and inject locally without authentication. Requested data may reach your model provider. Local Injection can trigger app actions.</p>
-    <p><a href="https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/" target="_blank" rel="noopener noreferrer">MCP setup guide</a></p>
+    <p>A trusted browser agent can read Evidence and inject locally. Requested data may reach your model provider. Local Injection can trigger app actions. Each Client Message requires your approval.</p>
+    <p><a href="https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/" target="_blank" rel="noopener noreferrer">Browser agent guide</a></p>
   </details>;
 }
