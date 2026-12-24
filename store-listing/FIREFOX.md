@@ -1,8 +1,8 @@
 # Firefox listing
 
 The description, reviewer guidance and [submission metadata](firefox-submission.json)
-are drafts for the browser-only source build. The package names and release
-records below refer to earlier versions.
+cover version **2.1.0**. See [the release record](../RELEASE.md) for submission
+and review status. The package names below identify the matching upload pair.
 
 ## Version 2.0.11 submission record
 
@@ -11,8 +11,7 @@ panel reconnection. Permissions, host access, native data categories, consent
 controls, and analytics behavior are unchanged from 2.0.10. Release and reviewer
 notes are in the [frozen submission metadata](https://github.com/imom39a/lightstreamer-workbench-extension/blob/b48e7f024e97c9380dc394c2401eac749f62355c/store-listing/firefox-submission.json). Submitted
 December 1, 2026, from frozen source `b48e7f024e97c9380dc394c2401eac749f62355c`,
-the same as Chrome 2.0.11. Public availability is recorded in RELEASE.md once
-Mozilla approves it.
+the same as Chrome 2.0.11. Mozilla's public API listed 2.0.11 as public on December 24, 2026.
 
 ## Previous release: 2.0.10 publicly available
 
@@ -48,8 +47,8 @@ this listing check does not add signed-install verification evidence.
 - License: Apache License 2.0.
 - Platform: desktop Firefox 140+ on Windows, macOS, and Linux; private browsing disabled.
 - Distribution: public listing on addons.mozilla.org, automatic public availability after approval if offered.
-- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.0.11.zip`.
-- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.0.11.zip`.
+- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.1.0.zip`.
+- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.1.0.zip`.
 - Icon: `public/icons/icon-128.png`.
 - Screenshots: the five shared Workbench panel screenshots in `store-listing/screenshots/`, in the order recorded in [LISTING.md](LISTING.md).
 - Homepage: <https://imom39a.github.io/lightstreamer-workbench-extension/>.

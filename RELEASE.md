@@ -13,7 +13,13 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
-## Unreleased browser access changes
+## Version 2.1.0 browser agent release — preparation, December 24, 2026
+
+Before preparation, the Chrome Web Store reported 2.0.11 published at 100%
+with no pending submission. Mozilla's public API listed 2.0.11 as public.
+Both stores use the same 2.1.0 source with separate browser packages. The
+[Firefox release and reviewer notes](store-listing/firefox-submission.json)
+accompany the paired reviewer source.
 
 The extension icon now stores exact-origin website permissions in the current
 profile. Authorized browser agents can start a session without opening DevTools.
@@ -22,10 +28,13 @@ Panel access starts Off. Previous stdio configurations no longer connect to
 this build. See [browser agent setup](docs/browser-agent.md) for migration.
 
 The toolbar lets users stop a session, revoke an origin or review one Client
-Message. The extension uses `activeTab` and `scripting` for reviewed delivery
-and removes the previous loopback connection. This adds no persistent host
-permissions or analytics categories. Review both store disclosures and
-[Privacy](PRIVACY.md) before publishing.
+Message. The new `activeTab` and `scripting` permissions support reviewed
+delivery and, in Chrome, restoring the packaged scripts on the active tab
+after an extension update. Opening the toolbar alone grants no agent access.
+This release removes the loopback connection. Persistent host access, Firefox
+native data categories and analytics categories stay unchanged. See
+[Chrome disclosures](store-listing/LISTING.md), [Firefox disclosures](store-listing/FIREFOX.md)
+and [Privacy](PRIVACY.md).
 
 ## Local Package
 

@@ -46,10 +46,9 @@ https://imom39a.github.io/lightstreamer-workbench-extension/privacy/
 
 ## Detailed Description
 
-This draft describes the browser-only source build. It does not describe
-a store submission. See [the release record](../RELEASE.md) for the submitted
-2.0.11 packages, permissions and review status. Historical checklists retain
-their original versions.
+This copy covers version **2.1.0**. See [the release record](../RELEASE.md)
+for submission and review status. Historical checklists retain their original
+versions.
 
 ```text
 Lightstreamer Workbench adds a Chrome DevTools panel for applications that use the official Lightstreamer Web Client.

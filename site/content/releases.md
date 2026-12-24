@@ -1,4 +1,7 @@
-## Browser agent access — unreleased
+## Extension 2.1.0 — browser agent access
+
+**Release candidate.** Check your installed version before using these steps.
+On December 24, 2026, both stores offered 2.0.11.
 
 The source build connects to trusted agents through the browser. Open the
 extension icon on your application, choose **Allow on this website**, then
@@ -11,6 +14,13 @@ open the icon once on the existing tab. The agent can [reconnect without reloadi
 page]({{site}}docs/agent-access/#reconnect-after-workbench-updates-in-chrome).
 Try the [Basic Chat Demo walkthrough]({{site}}docs/agent-access/#try-the-basic-chat-demo)
 to check local delivery without posting to the chat.
+
+Workbench saves each website grant in extension storage until you revoke it.
+The new `activeTab` and `scripting` permissions let Workbench send an approved
+Client Message from the toolbar. In Chrome they also restore the connection
+on the active tab after an update. Opening the toolbar does not grant agent
+access. Persistent host access, Firefox data categories and usage analytics
+stay unchanged.
 
 This build removes the separate Workbench server. If your agent app starts
 one, disable that entry when upgrading. Clients that can only connect to a
