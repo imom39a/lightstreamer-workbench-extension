@@ -8,7 +8,7 @@ Use **Workbench 2.2.0** with **Node MCP companion 0.2.0**. Register the companio
 
 1. Check the Workbench version in your browser's extensions page. If you have 2.2.0, keep it. If your store still offers 2.1.0, use the unpacked build below for testing. Disable older copies before loading another copy. Check [release status](https://imom39a.github.io/lightstreamer-workbench-extension/releases/).
 2. Install [Node.js](https://nodejs.org/en/download) with npm. Use Node 24 or a current Node 22 release (22.14+ for the build, 22.12+ for the bundled companion). Run the browser, Node and your agent under the same OS account on the same computer. For a Windows browser, run the commands in native Windows PowerShell. A remote container, cloud runner or separate WSL home cannot use this setup as written.
-3. Download or clone [the repository](https://github.com/imom39a/lightstreamer-workbench-extension) and open a terminal in its root. Check `package.json` and `agent/package.json` for the pair above. Build the companion locally. The old npm companion 0.1.8 cannot use this connection.
+3. Download and extract the [matching 2.2.0 source ZIP](https://github.com/imom39a/lightstreamer-workbench-extension/archive/51812f40793729acc11a452b82d45102733ff58d.zip), or use commit `51812f4` in a clone. Open a terminal in the folder containing both `package.json` and `agent/`. Build the companion locally. The old npm companion 0.1.8 cannot use this connection.
 
 ```sh
 npm ci
@@ -33,7 +33,7 @@ node agent/dist/cli.mjs setup --browser chrome --extension-id YOUR_EXTENSION_ID
 
 ### Desktop Firefox
 
-Install [Workbench from Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) if it offers 2.2.0. For a temporary install, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on** → `dist-firefox/manifest.json`. Repeat the temporary load after restarting Firefox. Both use the fixed ID `lightstreamer-workbench@imom39a`.
+Install [Workbench from Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). For a temporary install, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on** → `dist-firefox/manifest.json`. Repeat the temporary load after restarting Firefox. Both use the fixed ID `lightstreamer-workbench@imom39a`.
 
 ```sh
 node agent/dist/cli.mjs setup --browser firefox

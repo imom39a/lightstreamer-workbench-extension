@@ -173,6 +173,18 @@ Workbench uses nativeMessaging to exchange website tool calls and results with c
 
 ## Reviewer Test Instructions
 
+Chrome allows 500 characters. The 2.2.0 submission uses this 494-character version.
+
+```text
+No login. Open https://demos.lightstreamer.com/StockListDemo/ and inspect updates in Workbench DevTools. Close DevTools. Do not send messages. Optional MCP with Node 24 from https://github.com/imom39a/lightstreamer-workbench-extension at 51812f4
+npm ci
+npm run build:agent
+node agent/dist/cli.mjs setup --browser chrome --extension-id INSTALLED_ID
+Merge output in MCP client. Allow on this website in toolbar. Run list_authorized_tabs, start_session, get_status and stop_session. Revoke access.
+```
+
+### Extended reviewer walkthrough
+
 ```text
 No login. Open https://demos.lightstreamer.com/StockListDemo/ and inspect Item Updates in DevTools > Lightstreamer Workbench. Close DevTools. Do not send messages to the demo.
 

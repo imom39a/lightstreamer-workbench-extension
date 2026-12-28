@@ -13,7 +13,50 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
-## Release candidate 2.2.0 with Node companion 0.2.0
+## Version 2.2.0 with Node companion 0.2.0 — December 28, 2026
+
+**[Firefox 2.2.0 is public](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**
+Mozilla approved [version 6944439](https://addons.mozilla.org/en-US/developers/addon/lightstreamer-workbench/versions/6944439),
+file `5488439`, for desktop Firefox 140+ under Apache-2.0. The Developer
+Hub retained the paired reviewer source and exact [submission notes](https://github.com/imom39a/lightstreamer-workbench-extension/blob/51812f40793729acc11a452b82d45102733ff58d/store-listing/firefox-submission.json).
+The listing and hosted privacy notice cover the new companion. Mozilla
+validated upload `ffc74a0c344f4126b43eecac6b8da600` with zero errors and
+three warnings. Local web-ext 10.7.0 reported one Android compatibility
+warning for this desktop-only build and two generated React DOM
+`innerHTML` warnings in `extension/panel/index.js`.
+
+The [signed XPI](https://addons.mozilla.org/firefox/downloads/file/5488439/lightstreamer_workbench-2.2.0.xpi)
+was 618,909 bytes. Its SHA-256 matched Mozilla's public digest
+`3a4273bfca787c0c7cde1a2e3cfc0108737a728d63e8a237d8d92b94f707c5e8`.
+All 35 non-manifest files matched the frozen Firefox ZIP byte for byte.
+The parsed manifests matched and Mozilla added five signing files. With
+signature checks enabled, Firefox 161.0.1 on macOS installed the signed
+XPI in a disposable offline profile. The 2.2.0 panel displayed Evidence
+on a loopback page with analytics off and no optional analytics consent.
+
+**Chrome 2.2.0 is under review.** The Chrome Web Store accepted the upload
+and the request for automatic public release after approval. The status API
+confirmed `PENDING_REVIEW` for 2.2.0 and `PUBLISHED` for 2.1.0, both at 100%.
+The [listing](store-listing/LISTING.md), Native Messaging justification
+and test instructions were saved. All nine data categories stayed selected.
+
+[Release run 52399680954](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52399680954)
+froze production packages from
+[`51812f4`](https://github.com/imom39a/lightstreamer-workbench-extension/commit/51812f40793729acc11a452b82d45102733ff58d).
+After a macOS runner capacity timeout, the same run's verification receipt
+`workbench-release-verification-2` recorded success for all nine gates.
+Both automated publishers stopped before any store operations with
+`RELEASE_CHROME_CONFIG` and `RELEASE_AMO_CONFIG`. The local Chrome publisher
+and Mozilla Developer Hub used the verified files. Do not resubmit them.
+
+| Frozen artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Chrome `lightstreamer-workbench-v2.2.0.zip` | 577,318 | `170b738cb49300d1eef7f6a683b1dec6a3b4d9237e7889ef7363cbc76b12fcbd` |
+| Firefox `lightstreamer-workbench-firefox-v2.2.0.zip` | 579,770 | `2290a32da224cf25d2d3955be9869d63f08abbe2ff53cba854f69f7fc601350a` |
+| Firefox reviewer source | 1,006,017 | `045aa5b4622b8bfe61ddffae76c3008d22dc4468ce11a05a662491832ef0ab63` |
+
+Manifest SHA-256 is `653a754b4c1fd642030518daac4ee8376e63fb305c290617caac47b5c0c89c87`.
+Rebuilding from the Firefox reviewer source reproduced both packages.
 
 The website session API now accepts MCP stdio calls through a per-user
 Native Messaging host. The shared manifest adds `nativeMessaging` for
@@ -24,12 +67,13 @@ because the companion makes those sites accessible to other processes
 under the same OS account. Stop keeps the grant. Revoking the last website
 disconnects the native host. The 0.1.8 loopback service is incompatible.
 
-Before publication, review the new permission, user disclosure, store
-listings and submission notes for both browsers. Verify setup, upgrade and
-uninstall on Windows, macOS and Linux. Test the tarball produced by
-`npm run agent:pack` with each matching extension. See
-[verification](CONTRIBUTING.md) and the [Edge test plan](docs/agents/kiro-edge-verification.md).
-Build the companion from the matching checkout. Publishing it to npm is separate from store distribution.
+The [matching checkout](docs/browser-agent.md#build-and-register-the-companion)
+reproduced the bundled companion from a fresh source download. Both frozen
+packages passed Native Messaging checks on macOS and Linux. The Windows
+jobs covered the browser builds, transport and simulated registration.
+Live Windows host registration and Edge still need [manual verification](docs/agents/kiro-edge-verification.md).
+See [companion checks](docs/agents/node-companion-verification.md).
+This browser release did not publish a companion package to npm.
 
 ## Version 2.1.0 browser agent release — December 24, 2026
 
