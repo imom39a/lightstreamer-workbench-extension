@@ -249,17 +249,21 @@ async function prove() {
     // Keep the disposable profile and MCP client. The second browser has no
     // automation endpoint and must reconnect using just the saved grant.
     await toolbar("Allow on this website");
-    // Some platforms restore the last page alongside the requested one.
+    // Quit normally so Chrome flushes the navigation away from the app.
+    // SIGTERM can restore the old tab alongside the new one on Linux.
     await navigate(other);
     assert.deepEqual((await viaMcp("list_authorized_tabs")).items, []);
     page.close();
+    await browser.request("Browser.close");
+    await until(async () => chrome!.exitCode !== null || chrome!.signalCode !== null, "a clean Chrome shutdown");
+    assert.equal(chrome.exitCode, 0);
     browser.close();
-    await terminateChild(chrome);
     chrome = launch(url.href);
     const restarted = await until(async () => {
       const reply = await mcp!.callTool({ name: "list_authorized_tabs", arguments: {} });
       if (reply.isError) return;
       const { items } = reply.structuredContent as { items: Array<typeof target> };
+      assert.ok(items.length <= 1, `Chrome restored an extra authorized tab (${items.length} total).`);
       if (items.length === 1 && items[0].origin === url.origin) return items[0];
     }, "the saved grant after restarting Chrome without a debugging port");
     assert.deepEqual((await viaMcp("list_sessions")).items, []);

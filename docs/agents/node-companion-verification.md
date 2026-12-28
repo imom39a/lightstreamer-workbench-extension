@@ -12,6 +12,11 @@ configuration printed by setup. No store build or publication is implied.
   Capture off. A different origin was rejected. Stop and revocation ended
   access to the session. Relaunching Chrome with no debugging port preserved
   the grant and allowed a fresh session without another popup interaction.
+- On Linux, terminating Chrome with SIGTERM could restore the prior tab
+  alongside the requested one. The test now quits the first browser normally
+  and checks its exit code. Chrome for Testing 151.0.7922.34 in an offline
+  Linux container and Chrome 151 on macOS each reopened one authorized tab
+  and started a fresh session without a debugging port.
 - Firefox 161.0.1 on macOS passed
   `npm run agent:test:firefox-site -- --companion --official` with a temporary
   add-on. Its per-user manifest directory was inside the disposable home.
@@ -25,6 +30,15 @@ configuration printed by setup. No store build or publication is implied.
 - The npm archive installed offline with Node 22.12.0. Discovery returned
   39 tools. The prompt and read resource worked with the browser closed.
   A tool call without a host returned an access error.
+
+## Agent configuration
+
+With temporary settings on macOS, Claude Code 2.1.332 and Codex CLI 0.160.1
+accepted the generated Chrome, Firefox and Edge commands, including paths
+with spaces. Both clients listed and removed the entries. Claude Code
+reported a connected stdio server. Codex returned the exact command and
+arguments in its JSON configuration. These checks used a test Edge ID and
+did not start browser sessions from either client.
 
 ## Toolbar popup
 
@@ -44,4 +58,3 @@ Axe reported no serious or critical violations at either width.
 
 Windows host registration was simulated. Live Windows, Edge and Kiro CLI
 remain unverified. Use [the Windows test plan](kiro-edge-verification.md).
-The macOS checks do not establish Linux behavior.
