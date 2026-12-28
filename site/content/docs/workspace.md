@@ -30,4 +30,4 @@ Select supporting Evidence or the affected Scope to investigate. **Dismiss** hid
 
 Open **More actions** for copy, clear, export, Agent access, and Help.
 
-The header's Agent access status opens its control without changing access. Use the [browser agent guide]({{site}}docs/agent-access/) to connect an agent.
+The header's Agent access status opens its control without changing access. Use the [advanced browser guide]({{github}}/blob/main/docs/browser-agent-advanced.md#optional-direct-access-inside-devtools) to share this panel. The [MCP companion]({{site}}docs/agent-access/) uses a separate website session.

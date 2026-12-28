@@ -1,74 +1,98 @@
-These steps require Workbench 2.1.0 or later. Install [Workbench for Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) or follow the [installation steps]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally) for the **browser-only source build**. Check [release notes]({{site}}releases/) for Chrome availability.
+Connect a local agent through the Node MCP companion. DevTools can stay closed. Use **Workbench 2.2.0** with **companion 0.2.0**. Check your installed version and [release status]({{site}}releases/). Workbench 2.1.0 cannot use this connection.
 
-## Install a matching extension
+## Set up once
 
-Look for **Browser agent access** under the Workbench icon in a regular Chrome or desktop Firefox 140+ tab. In Firefox, reload tabs opened before installation.
+[Build the companion]({{github}}/blob/main/docs/browser-agent.md#build-and-register-the-companion) from source with Node 24 or 22.14+. Run it with Node.js 22.12.0 or later under the same account and on the same computer as your browser. Use one browser profile with website access at a time.
 
-Your trusted agent needs existing browser debugging access in the same profile. Ordinary page controls cannot discover Workbench. Granting website access does not enable debugging.
+Choose one command in the project root. For **unpacked Chrome**, substitute the ID from `chrome://extensions`.
 
-- **Chrome** — Codex with @Chrome needs access to Workbench's isolated script in the application tab. Verify the installed ID in `chrome://extensions`. The [store listing]({{store}}) uses `kfpgbhfphbhkebglopimjhfnnmbifocf`. Unpacked builds can differ. Never accept an ID from the inspected website.
-- **Firefox** — The agent needs privileged background access to the installed `lightstreamer-workbench@imom39a` add-on.
+```sh
+node agent/dist/cli.mjs setup --browser chrome --extension-id YOUR_EXTENSION_ID
+```
 
-## Optional agent skill
+For **Chrome Web Store** installs of 2.2.0, omit `--extension-id YOUR_EXTENSION_ID`. For **desktop Firefox**, use the following command.
 
-The skill gives your agent the [connection procedure]({{github}}/blob/main/docs/browser-agent.md). It cannot grant browser access.
+```sh
+node agent/dist/cli.mjs setup --browser firefox
+```
 
-1. Open the [Workbench repository]({{github}}) at the trusted revision matching your extension.
-2. Select **Code → Download ZIP** and extract it.
-3. Review and copy the entire [skill folder]({{github}}/tree/main/.agents/skills/lightstreamer-workbench) into your agent's skills directory. In Codex, keep `.agents/skills/lightstreamer-workbench/SKILL.md` and its `references/` together.
-4. Open an agent session in that project. Supply the verified ID for an unpacked Chrome build.
+Edge is unverified. See [Kiro on Windows with Edge]({{github}}/blob/main/docs/agents/kiro-edge-verification.md).
+
+Setup registers the Native Messaging host and prints JSON. Keep the output. Connect each agent separately.
+
+## Choose your agent
+
+Install your agent from its link, sign in and open a local project. See [the full guide]({{github}}/blob/main/docs/browser-agent.md#connect-your-agent) for Windows paths, TOML, JSON and removal.
+
+In these Chrome examples, replace the quoted paths with your printed `command` and first `args` value. For Firefox or Edge, change the server name and final browser argument too.
+
+**[Claude Code](https://code.claude.com/docs/en/quickstart)** — Run in the project. Open Claude Code and check `/mcp`.
+
+```sh
+claude mcp add --scope local --transport stdio lightstreamer-workbench-chrome -- "/usr/local/bin/node" "/Users/sam/.lightstreamer-workbench/chrome/cli.mjs" mcp --browser chrome
+```
+
+**[Codex](https://developers.openai.com/codex/cli/)** — Run in a terminal, then open a new session and check `/mcp`.
+
+```sh
+codex mcp add lightstreamer-workbench-chrome -- "/usr/local/bin/node" "/Users/sam/.lightstreamer-workbench/chrome/cli.mjs" mcp --browser chrome
+codex mcp list
+```
+
+For JSON clients, merge the printed server into `mcpServers`. Keep other servers.
+
+- **[Kiro](https://kiro.dev/docs/getting-started/installation/)** — Save `~/.kiro/settings/mcp.json` or the workspace's `.kiro/settings/mcp.json`. Check `/mcp` in CLI or **MCP servers** in the IDE.
+- **[Cursor](https://cursor.com/downloads)** — Use `~/.cursor/mcp.json`. Add `"type": "stdio"` beside `"command"`. Enable the server and check available tools.
+- **[GitHub Copilot](https://code.visualstudio.com/download)** — In VS Code, [check your configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration). Use `mcpServers` for `~/.copilot/mcp-config.json` or `servers` for `.vscode/mcp.json`. Add `"type": "stdio"` beside `"command"`. Run **MCP: List Servers**.
+- **[Gemini CLI](https://geminicli.com/docs/tools/mcp-server/)** — Use `~/.gemini/settings.json` and check `gemini mcp list`.
+
 
 ## Allow a website
 
-Access starts off. A grant covers all regular tabs with the exact scheme, hostname and port in this profile. It persists until you revoke it.
+Access starts off. Allow previously approved websites again after upgrading. A grant covers all paths and regular tabs with the same scheme, hostname and port in this profile. Local programs running as your user can use the companion on allowed websites.
 
-1. Open the Workbench toolbar icon on the application tab.
-2. Check the displayed origin.
-3. Select **Allow on this website**. This alone does not start Capture.
-4. Ask the agent to start a session. DevTools can stay closed.
+1. Open the application in a regular tab.
+2. Select the Workbench toolbar icon.
+3. Check the displayed origin.
+4. Choose **Allow on this website**.
+
+**Allowed** means the grant is saved. Wait for **Node companion connected.** Capture starts when the agent starts a session.
 
 ## Check the connection
 
-The toolbar badge shows **ON** during a session. Ask the agent to verify the tab and Coverage. A new session cannot recover earlier Item Updates.
+Replace the example origin in this request.
 
-The agent runs this in the verified Workbench context. Never paste it into the page console.
+> Use the Workbench MCP tools. Call list_authorized_tabs. If exactly one tab matches `https://quotes.example`, use its tabId and origin with start_session. Call get_status with the returned panelSessionId. Report Coverage and active Subscriptions. Do not reload, inject or send messages.
 
-```js
-globalThis.lightstreamerWorkbench.callTool("list_authorized_tabs")
-```
+The badge shows **ON** during a session. Ask about new activity. Workbench cannot recover earlier Item Updates. If the tab is missing, see [Troubleshooting]({{site}}docs/troubleshooting/#an-agent-cannot-find-workbench).
 
-The Chrome tab lists only itself. The extension background lists all eligible tabs. The agent passes `tabId` and `origin` to `start_session`, then checks `get_status` with the returned `panelSessionId`. If the list is empty, check permission. Reloading ends the session.
-
-- **Stop session** ends this tab's session and keeps the grant.
-- **Revoke access** ends all website sessions on the origin and removes the grant. For closed sites, use **Authorized websites**.
-
-## Reconnect after Workbench updates in Chrome
-
-The agent checks each trusted Workbench context in the top frame. It needs exactly one live match for the authorized tab and origin. If all are invalid, open the Workbench icon once on that tab. Codex can open it when supported. Workbench repairs the connection without reloading the page or requesting new permissions. Only you can grant website access.
-
-If you installed Workbench after the app started, some existing clients may be missing. Check Coverage before deciding whether to reload. See [connection recovery]({{site}}docs/troubleshooting/#extension-context-invalidated).
+- Ask the agent to call `stop_session` or choose **Stop session**. This clears the tab's temporary history and keeps permission.
+- **Revoke access** ends all website sessions for the origin and removes permission. Use **Authorized websites** for closed sites.
 
 ## Try the Basic Chat Demo
 
-Allow the [Basic Chat Demo](https://demos.lightstreamer.com/ChatDemo/) only if you trust all of `https://demos.lightstreamer.com`. Try this Codex prompt with the skill installed.
+Open the [Basic Chat Demo](https://demos.lightstreamer.com/ChatDemo/). Allow access only if you trust the entire `https://demos.lightstreamer.com` origin.
 
-> Use @Chrome and $lightstreamer-workbench on my existing Basic Chat Demo tab. Verify the tab, start a session and wait up to 30 seconds for a new chat_room update. Do not reload, resubscribe or post.
+> Start a Workbench session on my Basic Chat Demo tab. Wait up to 20 seconds for a new chat_room Item Update. Report the result and stop the session you started. Do not reload, resubscribe or post.
 
-If the chat is quiet, wait or stop the session. Once an update arrives, try this.
-
-> Use that update for one Local Injection with a synthetic sender and “Workbench test (local only)”. Verify one Local record and one matching row. Do not use Send or Server Injection. Stop the session you started.
-
-## Share an existing panel
-
-In Workbench DevTools choose **Agent access → Use browser agent**. The agent needs debugger access to this extension frame. Keep the panel visible for Scenarios. Choose **Turn agent access off** or close the panel to stop sharing. Each new panel starts with access off and separate history. Website grants stay in effect.
-
-<figure>
-  <img src="{{site}}assets/app-agent-access.png" alt="Workbench panel with Agent access Off and the Use browser agent button under Session operations." width="960" height="600">
-  <figcaption>Open Agent access in the header to review sharing before you enable it.</figcaption>
-</figure>
+If the chat is quiet, you may see no updates. Revoke access after testing.
 
 ## Access and data
 
-Requested Evidence may reach your model provider. Workbench grants permit inspection and Local Injection. Listeners can trigger application actions. For Server Injection, a person must review the exact Client Message, target and send options in the toolbar popup or shared panel. Approval permits one send. Do not repeat an Injection with an unknown result.
+Requested Evidence may reach your model provider. Local Injection can trigger application actions. For Server Injection, review the exact Client Message, target and options in the toolbar popup. Approval permits one send. Do not repeat an Injection with an unknown result. Read [Privacy]({{site}}privacy/) and [Security]({{site}}security/).
 
-A debugger can have independent access to your browser. Revoking a website grant leaves that access unchanged. Read [Privacy]({{site}}privacy/) and [Security]({{site}}security/) before sharing data.
+## Remove the companion
+
+Revoke website access. Remove the Workbench entry from your agent settings. Replace `<browser>` with the browser you configured.
+
+```sh
+node agent/dist/cli.mjs uninstall --browser <browser>
+```
+
+## Optional agent skill
+
+Review the [skill folder]({{github}}/tree/main/.agents/skills/lightstreamer-workbench) from the matching checkout. Follow the [per-agent installation steps]({{github}}/blob/main/docs/browser-agent.md#get-the-optional-skill). Keep `.agents/skills/lightstreamer-workbench/SKILL.md` and `references/` together. The skill cannot grant access.
+
+## Share an existing panel
+
+A DevTools panel has separate history. For direct access to a tab or a shared panel, see the [advanced browser guide]({{github}}/blob/main/docs/browser-agent-advanced.md).

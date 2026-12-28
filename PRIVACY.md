@@ -22,7 +22,7 @@ Workbench captures application field values, COMMAND keys, and Client Messages. 
 | Data path | Information handled | Destination |
 | --- | --- | --- |
 | Capture and inspection | Lightstreamer application data, runtime details, and server addresses | Temporary Event History in the browser; deliberate local exports or copies |
-| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agent in 2.1.0 or later, or local agent client in earlier builds. Requested data may reach its model provider |
+| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agents in 2.1.0 and later, or a local MCP client in 2.2.0 and in 2.0.x builds that support it. Requested data may reach its model provider |
 | Extension usage analytics | Fixed Workbench feature names, foreground engagement time, coarse outcomes, version, event time, and a random installation identifier | Google Analytics while analytics is enabled |
 
 The web-history or browsing-activity disclosure includes inspected-page URLs. Workbench does not request access to the browser's history database. It does not request device-location access; location information can occur inside captured application values.
@@ -70,8 +70,24 @@ Workbench does not send captured Evidence to the maintainers or an analytics ser
 
 ### Agent access
 
-**Workbench 2.1.0 and later.** Website and panel access start off. Only use a trusted
-browser agent. Workbench uses the agent's existing browser debugging access.
+**Workbench 2.2.0.** The Node MCP companion connects through
+the browser's `nativeMessaging` permission. Setup registers a local host
+for the selected browser, user account and extension ID. Website grants
+from 2.1.0 are discarded. After you allow a website, the extension can
+start that host on demand and at browser startup. Revoking the last grant
+disconnects it. Local programs running under your user account can request
+the same website tools, including Local Injection. Use only a trusted account
+and only grant access to sites you are willing to share.
+
+The companion forwards tool arguments and results between the browser
+and the local MCP client over a Unix socket or Windows named pipe.
+Setup stores the program, launcher, registration and installation record
+locally. An active host writes a temporary key file for local communication.
+A crash may leave this file behind. The companion does not save Evidence
+or listen on a network port. The agent may retain results.
+
+**Workbench 2.1.0 and later.** Website and panel access start off. Only use
+a trusted agent. Direct access uses an agent's existing browser debugging access.
 A grant does not identify an individual agent. A debugger may also have
 independent access to browser data and controls. Revoking access in Workbench
 does not remove those privileges.
@@ -111,11 +127,11 @@ They redact Client Message bodies, outcome text and recognized credential
 fields, including those in parseable JSON. Other field values, identifiers,
 diagnostics and URL paths can still contain sensitive data.
 
-**Earlier builds.** In versions that use a local service, the panel can
+**Earlier 2.0.x builds.** In versions that use a local service, the panel can
 connect automatically. Any local process that can
 reach its unauthenticated service can use the connected panel. Turn Agent
 access off in each panel and stop the service in your agent app to prevent
-sharing. The browser-only build does not start or remove older services.
+sharing. Newer builds do not start or remove older services.
 
 ### Temporary history and exports
 
@@ -153,8 +169,7 @@ interface does not open a network listener.
 
 Firefox's required installation consent covers sharing website content,
 browsing activity and the sensitive application data described above with
-an agent and potentially its model provider. In the browser-only build,
-accepting installation consent leaves website and panel access off.
+an agent and potentially its model provider. Accepting installation consent leaves website and panel access off.
 Optional technical-and-interaction consent controls analytics separately.
 
 Document each permission change in the pull request and release notes. Chrome Web Store review includes extension permissions.

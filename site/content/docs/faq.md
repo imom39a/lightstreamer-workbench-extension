@@ -26,17 +26,17 @@ Yes. Agent access can share requested Evidence with your model provider. You can
 
 Each website session and DevTools panel has its own temporary history. Stopping the session or closing the panel ends access to that history. Rolling limits remove the oldest Evidence while Capture continues. See [retained history]({{site}}docs/evidence/#retained-history) for capacity and cleanup details.
 
-## Can a browser agent use Workbench?
+## Can an agent use Workbench?
 
-Yes, in Workbench 2.1.0 or later. A trusted agent with existing debugging access can inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
+Yes. Allow a website from the Workbench icon. An agent can then inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
 
 ## What do I need to install?
 
-Install Workbench for your browser. For agent access, check that the build offers **Allow on this website** and the agent can reach the Workbench extension context. The [agent skill]({{site}}docs/agent-access/#optional-agent-skill) is optional.
+For manual inspection, install Workbench for your browser. For Claude Code, Codex, Kiro and other local agents, use [Workbench 2.2.0 and the Node companion]({{site}}docs/agent-access/#set-up-once). The [agent skill]({{site}}docs/agent-access/#optional-agent-skill) is optional.
 
 ## Do I need to reload my Chrome tab after a Workbench update?
 
-Usually you can keep the app open. If the agent loses its connection, open the Workbench toolbar icon once on the affected tab and ask the agent to reconnect. This uses the existing permission. If you first installed Workbench after the app started, a reload may help capture clients that were already running. See [connection recovery]({{site}}docs/troubleshooting/#extension-context-invalidated).
+Usually you can keep the app open. If the agent loses its connection, open the Workbench toolbar icon once on the affected tab and ask the agent to reconnect. Allow the website again if the update reset its grant. If you first installed Workbench after the app started, a reload may help capture clients that were already running. See [connection recovery]({{site}}docs/troubleshooting/#extension-context-invalidated).
 
 ## Is this an official Lightstreamer product?
 

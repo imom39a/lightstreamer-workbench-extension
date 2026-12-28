@@ -10,6 +10,8 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "agent/dist/**",
+      "agent/skills/**",
       "dist-firefox/**",
       "site-dist/**",
       "release/**",

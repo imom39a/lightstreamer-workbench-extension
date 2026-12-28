@@ -18,7 +18,7 @@ An export is a local download. Workbench excludes credentials and Client Message
 
 ## Agent access
 
-The browser-only build starts with access off. A website grant persists until revoked. Sharing a DevTools investigation is a separate choice for that panel. A debugger may have other browser permissions. Read [Agent access]({{site}}docs/agent-access/#access-and-data) before sharing data.
+Access starts off. Workbench 2.2.0 uses Native Messaging to connect to the local Node companion. Local programs running as your user can use the companion for authorized websites. Revoke access from the toolbar to remove a website grant. Sharing a DevTools investigation is a separate choice for that panel. Read [Agent access]({{site}}docs/agent-access/#access-and-data) before sharing data.
 
 ## Temporary storage
 

@@ -1,6 +1,6 @@
 {
   "name": "lightstreamer-workbench",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -8,6 +8,9 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
+    "build:agent": "node scripts/build-agent.mjs",
+    "agent:pack": "npm pack ./agent",
+    "agent:test:companion": "npm run build:agent && npm run agent:test:chrome-site -- --companion",
     "agent:test:browser": "npm run fixture:test:browser",
     "agent:test:chrome-site": "node scripts/test-chrome-site-agent.mjs",
     "agent:test:firefox-site": "node tests/firefox/site-agent.mjs",
@@ -64,6 +67,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "1.62.1",
     "@puppeteer/browsers": "^2.10.10",
     "@types/chrome": "^0.0.316",

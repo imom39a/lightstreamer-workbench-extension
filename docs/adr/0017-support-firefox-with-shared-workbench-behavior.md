@@ -11,8 +11,9 @@ The initial Mozilla Add-ons submission was an independent manual step.
 Each Panel Session owns its temporary Evidence and Injection operations.
 Browser access stays in the profile that owns the inspected tab. Firefox
 uses its own extension background or a shared DevTools panel. The current
-[agent decision](0016-panel-owned-agent-access.md) supersedes the previous
-cross-browser connection through a local process.
+[agent decision](0016-panel-owned-agent-access.md) adds a per-browser Node
+companion for website sessions. Firefox uses the fixed add-on ID for Native
+Messaging. Website grants require a fresh user decision for this change.
 
 Firefox supports regular desktop browsing on Windows, macOS and Linux.
 Firefox 140 is the minimum for built-in data consent. Usage analytics

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,9 @@ import { CdpClient, click, delay, evaluateByValue, evaluateRequestByValue, findW
   waitForDebuggingPort, waitForNewLoadedDocument } from "./support/chrome-extension-cdp";
 import { selectWorkbenchContext, type WorkbenchContext } from "../.agents/skills/lightstreamer-workbench/references/chrome-context.mjs";
 import { proveOfficialClient } from "./support/site-agent-fixture.mjs";
+import { testHome, testMcpClient } from "./support/native-mcp.mjs";
 
+const companion = process.argv.includes("--companion");
 const official = process.argv.includes("--official");
 const idle = process.argv.includes("--idle");
 const extensionDir = process.env.LSEW_EXTENSION_DIR!;
@@ -85,17 +87,20 @@ let chrome: ChildProcess | undefined;
 let browser: CdpClient | undefined;
 let worker: CdpClient | undefined;
 let page: CdpClient | undefined;
+let mcp: Awaited<ReturnType<typeof testMcpClient>> | undefined;
 
-try {
+async function prove() {
   const url = official
     ? new URL("/mutate-reinject.html?capture=listener&server-injection=1", process.env.LSEW_FIXTURE_URL ?? "http://127.0.0.1:8080/")
     : await loopback();
   assert.ok(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname) && !url.username && !url.password);
   const other = await loopback();
-  chrome = spawn(await resolveChromeExecutable(process.cwd()), [...chromeTestArguments({
-    profile, additional: [...CHROME_ANALYTICS_TEST_ARGUMENTS, "--remote-debugging-port=0",
+  const executable = await resolveChromeExecutable(process.cwd());
+  const launch = (site: string, automation: string[] = []) => spawn(executable, [...chromeTestArguments({
+    profile, additional: [...CHROME_ANALYTICS_TEST_ARGUMENTS, ...automation,
       `--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`]
-  }), "about:blank"], { stdio: "ignore" });
+  }), site], { stdio: "ignore", env: { ...process.env, ...testHome(profile) } });
+  chrome = launch("about:blank", ["--remote-debugging-port=0"]);
   const { port, browserWebSocketUrl } = await waitForDebuggingPort(profile, chrome, 20000);
   browser = await CdpClient.connect(browserWebSocketUrl);
   const targets = () => listBrowserTargets(port);
@@ -103,6 +108,7 @@ try {
     connect: CdpClient.connect, evaluateByValue: (client, expression) => evaluateByValue(client as CdpClient, expression)
   }), "the Workbench service worker");
   const extensionId = new URL(workerTarget.url!).host;
+  if (companion) mcp = await testMcpClient(profile, extensionId);
   const popupUrl = `chrome-extension://${extensionId}/extension/toolbar/index.html`;
   worker = await CdpClient.connect(workerTarget.webSocketDebuggerUrl!);
   let guard = await installChromeAnalyticsGuard(worker);
@@ -135,6 +141,8 @@ try {
     const popup = await CdpClient.connect(target.webSocketDebuggerUrl!);
     try {
       await waitForCondition(popup, `document.querySelector("#origin")?.textContent === ${JSON.stringify(url.origin)}`, "the active website in the toolbar");
+      assert.equal(await evaluateByValue(popup, 'document.querySelector("#access").textContent'), "Agent access");
+      assert.match(await evaluateByValue<string>(popup, 'document.querySelector("#privacy").textContent'), /Node companion/);
       if (message) await waitForCondition(popup, `document.querySelector("#message")?.textContent === ${JSON.stringify(message)}`, "review of the exact Client Message");
       if (action) await click(popup, "button", action);
       if (action === "Stop session") await click(popup, "button", "Confirm stop");
@@ -144,6 +152,14 @@ try {
       else {
         const status = !action || action === "Revoke access" ? "Not allowed" : "Allowed";
         await waitForCondition(popup, `document.getElementById("status")?.textContent === ${JSON.stringify(status)}`, `the toolbar status ${status}`);
+      }
+      if (action === "Allow on this website") {
+        const connection = companion ? "Node companion connected." : "Node companion unavailable.";
+        await waitForCondition(popup, `document.querySelector("#guidance").textContent.startsWith(${JSON.stringify(connection)})`, connection);
+      }
+      if (!action || action === "Allow on this website") {
+        const { data } = await popup.request("Page.captureScreenshot") as { data: string };
+        await writeFile("test-results/chrome-site-agent/" + (action ? companion ? "connected" : "unavailable" : "permission") + ".png", Buffer.from(data, "base64"));
       }
     } finally {
       if (await popupTarget()) await evaluateByValue(popup, "setTimeout(() => window.close(), 0); true");
@@ -172,12 +188,12 @@ try {
     await tool("get_status", { panelSessionId }, true);
     await tabTool("get_status", { panelSessionId }, true);
   };
-  const capture = async (panelSessionId: string, value: string) => {
+  const capture = async (panelSessionId: string, value: string, route = tool) => {
     const message = { namespace: "__LSEW_CAPTURE__", version: 1, kind: "item-update", timestamp: Date.now(),
       payload: { client: { id: "site-client" }, subscription: { id: "site-subscription", mode: "MERGE" },
         item: { name: "site-item", position: 1 }, update: { fields: { value }, changedFields: { value } } } };
     await app(`window.postMessage(${JSON.stringify(message)}, "*")`);
-    await until(async () => (await tool("query_evidence", { panelSessionId, within: "page", text: value, fields: ["value"], limit: 1 })).evidence[0]?.fields.value.value === value, "the live Item Update");
+    await until(async () => (await route("query_evidence", { panelSessionId, within: "page", text: value, fields: ["value"], limit: 1 })).evidence[0]?.fields.value.value === value, "the live Item Update");
   };
 
   const listTools = "Promise.resolve(globalThis.lightstreamerWorkbench.listTools()).then(tools => tools.map(tool => tool.name))";
@@ -193,6 +209,68 @@ try {
     }
     if (!allowed) await tabTool("start_session", target, true);
   }
+  if (mcp) {
+    assert.deepEqual((await mcp.listTools()).tools.map(tool => tool.name), catalog);
+    const viaMcp: typeof tool = async (name, args = {}, denied = false) => {
+      const result = await mcp!.callTool({ name, arguments: { ...args } });
+      assert.equal(!!result.isError, denied, name + ": " + JSON.stringify(result.structuredContent).slice(0, 500));
+      return result.structuredContent;
+    };
+    // Release the worker debugger before connecting. Only UI automation
+    // and observation of the disposable test page use the test harness.
+    guard.assertQuiet();
+    guard.dispose();
+    worker.close();
+    await toolbar();
+    await viaMcp("list_authorized_tabs", {}, true);
+    await toolbar("Allow on this website");
+    assert.deepEqual((await viaMcp("list_authorized_tabs")).items, [target]);
+    assert.deepEqual((await viaMcp("list_sessions")).items, []);
+    await viaMcp("start_session", wrong, true);
+    const { panelSessionId } = await viaMcp("start_session", target);
+    assert.equal((await viaMcp("get_status", { panelSessionId })).inspectedPage.chromeTabId, tabId);
+    if (official) await officialProof(panelSessionId, viaMcp);
+    await capture(panelSessionId, "via-node", viaMcp);
+    if (idle) {
+      await delay(65000);
+      await capture(panelSessionId, "via-node-after-idle", viaMcp);
+    }
+    await viaMcp("stop_session", { panelSessionId });
+    await viaMcp("get_status", { panelSessionId }, true);
+    const fresh = await viaMcp("start_session", target);
+    assert.notEqual(fresh.panelSessionId, panelSessionId);
+    await toolbar("Revoke access");
+    await viaMcp("get_status", { panelSessionId: fresh.panelSessionId }, true);
+    await until(async () => (await tabTargets()).length === tabs.length, "the popup tab target to close");
+    assert.deepEqual(await tabTargets(), tabs);
+    assert.ok(!(await targets()).some(entry => entry.url?.startsWith("devtools://") || entry.url?.endsWith("/devtools.html")));
+    console.log("Node MCP over Native Messaging passed with DevTools closed and worker debugger detached.");
+
+    // Keep the disposable profile and MCP client. The second browser has no
+    // automation endpoint and must reconnect using just the saved grant.
+    await toolbar("Allow on this website");
+    // Some platforms restore the last page alongside the requested one.
+    await navigate(other);
+    assert.deepEqual((await viaMcp("list_authorized_tabs")).items, []);
+    page.close();
+    browser.close();
+    await terminateChild(chrome);
+    chrome = launch(url.href);
+    const restarted = await until(async () => {
+      const reply = await mcp!.callTool({ name: "list_authorized_tabs", arguments: {} });
+      if (reply.isError) return;
+      const { items } = reply.structuredContent as { items: Array<typeof target> };
+      if (items.length === 1 && items[0].origin === url.origin) return items[0];
+    }, "the saved grant after restarting Chrome without a debugging port");
+    assert.deepEqual((await viaMcp("list_sessions")).items, []);
+    const resumed = await viaMcp("start_session", restarted);
+    const status = await viaMcp("get_status", { panelSessionId: resumed.panelSessionId });
+    assert.equal(status.inspectedPage.chromeTabId, restarted.tabId);
+    await viaMcp("stop_session", { panelSessionId: resumed.panelSessionId });
+    console.log("MCP discovered the authorized tab and started a fresh session without a browser debugging port.");
+    return;
+  }
+
   await verifyTabDiscovery(false);
   assert.deepEqual(await authorized(), []);
   await tool("start_session", target, true);
@@ -337,7 +415,12 @@ try {
   assert.ok(!(await targets()).some(entry => entry.url?.startsWith("devtools://") || entry.url?.endsWith("/devtools.html")));
   guard.assertQuiet();
   guard.dispose();
+}
+
+try {
+  await prove();
 } finally {
+  await mcp?.close();
   page?.close();
   worker?.close();
   browser?.close();

@@ -13,7 +13,7 @@
   <section class="a-home-section a-workspace-section" aria-labelledby="a-workspace-title">
     <div class="a-section-heading"><span class="a-section-number">02</span><h2 id="a-workspace-title">Read the workspace</h2></div>
     <div class="a-section-body">
-      <p>Workbench organizes the inspected page into three parts. Select where to look, read what happened, then inspect the selected record.</p>
+      <p>The workspace has three parts. Select where to look, read what happened, then inspect the selected record.</p>
       <figure class="a-workspace-figure">
         <img src="{{site}}assets/app-workspace-context.png" alt="Workbench panel with Runtime Scope on the left, Ordered Evidence in the center, and Context on the right." width="960" height="600">
         <figcaption><strong>Runtime Scope</strong> selects a client, Session, or Subscription. <strong>Ordered Evidence</strong> lists captured activity. <strong>Context</strong> shows details for the selected record.</figcaption>
@@ -34,8 +34,8 @@
   </section>
 
   <section class="a-home-section" aria-labelledby="a-agent-title">
-    <div class="a-section-heading"><span class="a-section-number">04</span><h2 id="a-agent-title">Connect a browser agent</h2></div>
-    <div class="a-section-body"><p>In Workbench 2.1.0 or later, allow a website from the Workbench icon. A trusted agent with browser debugging access can then connect with DevTools closed. Requested Evidence may reach your model provider. See the <a href="{{site}}docs/agent-access/">browser agent guide</a>.</p></div>
+    <div class="a-section-heading"><span class="a-section-number">04</span><h2 id="a-agent-title">Connect an agent</h2></div>
+    <div class="a-section-body"><p>Connect Claude Code, Codex, Kiro or another local client with the Node MCP companion. Allow a website from the Workbench icon. Your agent can start Capture with DevTools closed. Requested Evidence may reach your model provider. See the <a href="{{site}}docs/agent-access/">agent setup guide</a>.</p></div>
   </section>
 
   <section class="a-home-section a-note-section" aria-labelledby="a-data-title">

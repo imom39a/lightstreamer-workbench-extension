@@ -179,8 +179,8 @@ Handle the returned status explicitly:
 | `TARGET_CHANGED` | The page epoch changed; rediscover the target and start from its current page epoch. |
 | `QUERY_FAILED` | The query did not complete; inspect the failure and retry only as a new read. |
 
-If a browser connection drops, a tool may return `isError: true` and
-`structuredContent.error` or the debugger may lose the reply entirely.
+If the connection drops, a tool may return `isError: true` and
+`structuredContent.error` or the client may lose the reply entirely.
 Neither establishes non-delivery. For an interrupted mutation rediscover
 the exact session. Check the original `requestId` receipt if available.
 A fresh session cannot recover the outcome. Never automatically retry the
@@ -234,8 +234,8 @@ executing under a new request ID.
 
 ## Availability
 
-Use `await globalThis.lightstreamerWorkbench.listTools()` in the verified
-browser context to read live schemas. Confirm operations with
+Use the Workbench MCP tool catalog to read live schemas. For a direct
+browser connection, see [advanced access](direct-browser.md). Confirm operations with
 `get_status.capabilities`. If a required tool is missing, report that limit.
 Refresh the skill and its references together from the trusted revision
 matching the extension.

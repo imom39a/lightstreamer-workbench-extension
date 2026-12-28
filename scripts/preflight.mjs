@@ -23,11 +23,16 @@ export function createPreflightPlan(paths, { release = false } = {}) {
   if (groups.docs) checks.push({ id: "docs", args: ["run", "docs:check"] });
   if (groups.site) checks.push({ id: "site", args: ["run", "test:site"] });
   if (groups.runtime) {
-    for (const command of ["lint", "test:scripts", "typecheck", "typecheck:scripts", "test:release", "build", "build:firefox"]) checks.push({ id: command, args: ["run", command] });
+    for (const command of ["lint", "test:scripts", "typecheck", "typecheck:scripts", "test:release", "build", "build:firefox", "build:agent"]) checks.push({ id: command, args: ["run", command] });
     checks.push({ id: "chrome-package", args: ["run", "release:zip", "--", "--skip-typecheck", "--skip-tests", "--skip-build"] });
     checks.push({ id: "firefox-package", args: ["run", "release:package:firefox", "--", "--skip-typecheck", "--skip-tests", "--skip-build"] });
   }
   if (groups.panel) for (const command of ["test:ui", "test:ui:visual", "agent:test:extension", "agent:test:chrome-site", "agent:test:firefox-site"]) checks.push({ id: command, args: ["run", command] });
+  if (groups.panel && process.platform !== "win32") {
+    for (const browser of ["chrome", "firefox"]) checks.push({
+      id: browser + "-companion", args: ["run", "agent:test:" + browser + "-site", "--", "--companion"]
+    });
+  }
   if (groups.fixture) {
     checks.push({ id: "fixture-runner", args: ["run", "fixture:test:dry-run"] });
     checks.push({ id: "official-client", args: ["run", "agent:test:browser"] });

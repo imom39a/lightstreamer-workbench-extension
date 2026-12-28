@@ -1,21 +1,23 @@
+## Workbench 2.2.0 and MCP companion 0.2.0
+
+The [Node companion]({{site}}docs/agent-access/) connects local MCP clients
+to the extension through the new `nativeMessaging` permission. Check that your installed extension is 2.2.0. Build the
+companion from the matching source. Store availability can differ during review. Allow previously approved websites again
+from the toolbar. Other programs running as your user can access allowed
+websites through the companion. Revoke the last grant to disconnect it.
+The companion uses website sessions with DevTools closed. A shared
+DevTools panel has separate history.
+
 ## Extension 2.1.0 — browser agent access
 
-**[Firefox 2.1.0 is available](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**
-Mozilla published it on December 24, 2026. Chrome 2.1.0 is under review.
-The Chrome Web Store still offers 2.0.11. To try 2.1.0 in Chrome before
-approval, use the [source build]({{github}}/blob/main/CONTRIBUTING.md#load-the-extension-locally).
+Mozilla [published Firefox 2.1.0](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/)
+on December 24, 2026. On that date, Chrome 2.1.0 was under review and
+the Chrome Web Store offered 2.0.11.
 
-Workbench 2.1.0 connects to trusted agents through the browser. Open the
-extension icon on your application, choose **Allow on this website**, then
-ask your agent to start a session. DevTools can stay closed. The agent
-needs access to the Workbench context in the same browser profile.
-See the [browser agent guide]({{site}}docs/agent-access/) for setup and revocation.
-
-If the agent loses its connection after you update Workbench in Chrome,
-open the icon once on the existing tab. The agent can [reconnect without reloading the
-page]({{site}}docs/agent-access/#reconnect-after-workbench-updates-in-chrome).
-Try the [Basic Chat Demo walkthrough]({{site}}docs/agent-access/#try-the-basic-chat-demo)
-to check local delivery without posting to the chat.
+Workbench 2.1.0 added direct access for trusted browser agents. A person
+can authorize a website from the toolbar. The agent needs access to the
+Workbench context in the same browser profile. See the
+[direct browser guide]({{github}}/blob/main/docs/browser-agent-advanced.md).
 
 Workbench saves each website grant in extension storage until you revoke it.
 The new `activeTab` and `scripting` permissions let Workbench send an approved
@@ -29,10 +31,10 @@ The Chrome submission restores nine data categories listed in the
 applications can contain. This disclosure update does not change what
 Workbench collects.
 
-This build removes the separate Workbench server. If your agent app starts
-one, disable that entry when upgrading. Clients that can only connect to a
-server cannot use this build. Server Injection still requires approval of
-each exact Client Message.
+Version 2.1.0 removed the previous local server connection. The earlier
+0.1.8 companion worked with Workbench 2.0.11. Neither that companion nor
+the new Native Messaging companion connects to 2.1.0.
+Server Injection still requires approval of each exact Client Message.
 
 ## Earlier releases
 

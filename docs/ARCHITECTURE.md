@@ -1050,7 +1050,7 @@ Each DevTools panel starts with agent access off. After the user selects **Use b
 
 ### Authorized website sessions
 
-`extension/site-agent.ts` publishes the [browser interface](browser-agent.md)
+`extension/site-agent.ts` publishes the [direct browser interface](browser-agent-advanced.md)
 on the extension background. Only the packaged popup may change the exact
 origin allowlist in `chrome.storage.local` or approve a Client Message.
 Discovery probes isolated top-level content scripts with a deadline. It
@@ -1058,6 +1058,26 @@ returns only regular tabs with a current grant. A fresh probe binds start to
 a tab, origin and random document key. Concurrent starts reuse one owner.
 The site connection uses the same service, in-memory router, tools and
 limits as direct panel access, with separate discovery and lifecycle calls.
+
+The [Node companion](browser-agent.md) exposes the same website catalog over
+MCP stdio. The browser starts the native host on the first website grant
+or on startup with saved grants. `extension/native-agent.ts` opens a
+`runtime.connectNative` port and forwards calls to the same dispatcher.
+The final revocation closes the port. A missing host leaves panel and
+direct browser access available. Reopening the popup retries the connection.
+Host availability, authorization and Capture are distinct states.
+
+`agent/companion/setup.ts` registers a per-user Native Messaging manifest
+for a verified extension ID. Edge uses its own host name because Windows
+can fall back to Chrome's registry entries. The host and MCP server run the
+same standalone bundle in separate processes. They exchange bounded frames
+over a Unix socket or Windows named pipe. Each native connection creates a
+random secret in its user directory. Both ends authenticate before requests.
+This trusts processes under the same OS account. Neither process listens
+on a network port or stores Evidence. Discovery fails on multiple profiles.
+After a host change, repeat `list_authorized_tabs` and verify the target.
+The native route exposes no browser evaluation, grant or approval method.
+The 2.1.0 grant key is retired because its consent covered only direct access.
 
 In Chrome, a debugger attached only to the application tab can select
 Workbench's isolated top-frame execution context. The content script

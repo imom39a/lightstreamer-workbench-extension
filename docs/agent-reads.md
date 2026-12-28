@@ -2,8 +2,9 @@
 
 Read contract **2** is a small set of composable reads over Workbench's existing
 Lightstreamer model. Check `get_status.readContract.version` and `capabilities`
-on the intended Panel Session before using it. Use the [browser connection guide](browser-agent.md)
-to start a website session or share a DevTools investigation. Rediscover the
+on the intended Panel Session before using it. Use the [Node companion guide](browser-agent.md)
+to start a website session or [direct access](browser-agent-advanced.md)
+to share a DevTools investigation. Rediscover the
 catalog and session after an extension reload.
 
 ## Building blocks
@@ -91,7 +92,10 @@ examples do not assume an application-specific message contract.
 
 ## Shared rules
 
-Use `await api.listTools()` for the current browser catalog. The private
+Use MCP `tools/list` for the website catalog, or `await api.listTools()` for
+direct access. MCP clients can read the static contract at
+`workbench://guidance/agent-reads` and request the `investigate-lightstreamer`
+prompt. The private
 background and DevTools panel also expose `instructions`, `readContract`
 and `investigationPrompt(question)` as static guidance. The isolated Chrome
 tab exposes only discovery and calls. Always select the exact session and

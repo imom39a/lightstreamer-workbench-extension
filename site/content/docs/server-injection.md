@@ -1,6 +1,6 @@
 Server Injection sends one reviewed Client Message through the page-owned Lightstreamer client. It uses the current Session and the client's normal `sendMessage` API. It does not create an inbound Server Update.
 
-In the browser-only build, an [agent]({{site}}docs/agent-access/) can prepare a Draft. A person must review the exact Client Message, target and arguments in the toolbar popup or shared panel. Approval permits one send. Repeated requests with the same ID retrieve the receipt. Never retry an Unknown outcome automatically.
+An authorized [agent]({{site}}docs/agent-access/) can prepare a Draft. A person must review the exact Client Message, target and arguments in the toolbar popup or shared panel. Approval permits one send. Repeated requests with the same ID retrieve the receipt. Never retry an Unknown outcome automatically.
 
 ## Send a message
 

@@ -13,6 +13,7 @@ export type SiteReview = {
 export interface SiteControlsStatus {
   origin: string | null;
   authorized: boolean;
+  companion?: "connected" | "connecting" | "unavailable";
   sessionId?: string;
   sites: string[];
   review?: SiteReview;

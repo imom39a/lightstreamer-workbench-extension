@@ -26,3 +26,8 @@ fixtures/lightstreamer/adapter/target/
 fixtures/lightstreamer/adapters/*/lib/
 fixtures/lightstreamer/pages/mutate-reinject-client.js
 issues
+agent/dist/
+agent/skills/
+agent/LICENSE
+agent/READS.md
+/lightstreamer-workbench-agent-*.tgz

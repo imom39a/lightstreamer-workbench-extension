@@ -130,20 +130,31 @@ For Chrome, run `npm run build` and load the unpacked extension.
 3. Select `Load unpacked`.
 4. Choose the generated `dist/` directory from this repository.
 5. Open a page that uses the official Lightstreamer Web Client.
-6. For manual inspection, open Chrome DevTools and select the `Lightstreamer Workbench` panel. For an agent session, follow the [browser agent guide](docs/browser-agent.md#allow-a-website-once) with DevTools closed.
+6. For manual inspection, open Chrome DevTools and select the `Lightstreamer Workbench` panel. For an agent session, follow the [Node companion guide](docs/browser-agent.md) with DevTools closed.
 
 If a Workbench update interrupted an existing Chrome connection, [repair it from the toolbar](docs/browser-agent.md#recover-after-a-chrome-extension-update). For a first installation, check Coverage before deciding whether to reload to capture clients from startup.
 
 For Firefox, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox`,
 select **Load Temporary Add-on**, and choose `dist-firefox/manifest.json`. Open
 the application after installation. Select Workbench in Firefox Developer
-Tools for manual inspection or use the [extension background](docs/browser-agent.md#connect-to-the-extension-background)
+Tools for manual inspection or use the [Node companion](docs/browser-agent.md#build-and-register-the-companion)
 for agent access. Temporary installation ends at browser restart. Normal distribution requires Mozilla signing.
 Run `npm run test:firefox` using the owned-profile procedure in
 [Firefox verification](docs/firefox-testing.md). Chrome and Firefox are built from
 shared source with separate generated manifests and the same extension version.
 
 ## Lightstreamer Fixture
+
+Run `npm run build:agent` for the standalone Node MCP companion or
+`npm run agent:pack` for the local npm archive. On macOS or Linux,
+`npm run agent:test:companion` tests Chrome with a temporary home and
+the generated MCP client configuration. Add `-- --official` to exercise
+the running Lightstreamer fixture. For Firefox, build the companion and
+an analytics-disabled Firefox extension, then run
+`npm run agent:test:firefox-site -- --companion`. These proofs register
+only inside isolated homes. Windows registration is tested with a mock.
+See [companion verification](docs/agents/node-companion-verification.md) and
+[Kiro on Windows with Edge](docs/agents/kiro-edge-verification.md).
 
 Run `npm run benchmark:agent` for the local, synthetic browser tool benchmark.
 See [agent reads](docs/agent-reads.md) for bounded queries and Evidence.

@@ -6,7 +6,7 @@
 
 The browser extension is enough for inspection. It uses the application's existing Lightstreamer connection. Workbench does not require an account or a Workbench server. Firefox private browsing is disabled for this release.
 
-For optional [agent access]({{site}}docs/agent-access/), install Workbench 2.1.0 or later. A trusted agent needs access to the Workbench debugging context. You can keep DevTools closed for a website session. The steps below cover manual inspection.
+For [agent access]({{site}}docs/agent-access/) with DevTools closed, use Workbench 2.2.0 with Node companion 0.2.0. Follow the steps below for manual inspection.
 
 ## Install
 
@@ -16,7 +16,7 @@ For optional [agent access]({{site}}docs/agent-access/), install Workbench 2.1.0
 4. Select **Lightstreamer Workbench** from the DevTools panels.
 5. Check Capture and Coverage. If you need to capture a missing client from startup, save your work before reloading the page.
 
-Firefox requires installation consent because an agent can receive application data. In the browser-only build, website and panel access start off. Usage analytics has separate optional Firefox consent and starts off. See [Export and privacy]({{site}}docs/export-and-privacy/).
+Firefox requires installation consent because an agent can receive application data. Website and panel access start off in 2.2.0. Usage analytics has separate optional Firefox consent and starts off. See [Export and privacy]({{site}}docs/export-and-privacy/).
 
 ## Check Capture and Coverage
 

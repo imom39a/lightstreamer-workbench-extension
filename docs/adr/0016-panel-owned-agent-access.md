@@ -1,8 +1,25 @@
 # ADR 0016: Keep agent access inside the owning Panel Session
 
-## Decision
+## Website sessions over Native Messaging — December 28, 2026
 
-Use the [browser interface](../browser-agent.md) for all agent connections.
+The maintainer requested a companion for local MCP clients that cannot
+select an isolated browser context. The [Node companion](../browser-agent.md)
+uses the extension's existing website sessions with DevTools closed. This
+supersedes the direct-only connection decision below. Direct access remains
+available to existing integrations and separately shared DevTools panels.
+
+The browser launches a registered host only while website grants exist.
+2.1.0 grants require new consent because other local programs running as
+the same OS user can now request tools. A browser-specific MCP server
+communicates with a single matching host using authenticated local IPC.
+Reject ambiguous profiles and require rediscovery on host changes. No
+network listener or debugging flag is needed. All Evidence, operation
+receipts, session ownership, grant decisions and human approvals stay in
+the extension. A lost MCP connection never automatically repeats a call.
+
+## Original 2.1.0 decision
+
+Use the [browser interface](../browser-agent-advanced.md) for all agent connections.
 The extension runs the session, tool router and validation in the browser.
 It needs no host process, listener, access code or connection settings.
 The user grants access to a website from the extension icon or explicitly

@@ -1,33 +1,19 @@
+import { WEBSITE_INSTRUCTIONS } from "../agent/guidance";
+import { websiteTools, websiteToolNames } from "../agent/website-tools";
 import { globalListResult } from "../agent/router";
 import { validateAgentCall } from "../agent/protocol";
 import { agentToolFailure, agentToolResult } from "../agent/tool-result";
 import { SITE_TOOL_CALL, SITE_TOOL_LIST } from "../bridge/site-agent";
 import { copyArguments } from "../bridge/tool-arguments";
+import { nativeAgent } from "./native-agent";
 import { browserDiscovery } from "./panel/browser-agent-tools";
 import type { SiteControlsRequest, SiteControlsStatus } from "./site-controls";
 import { openSiteSession, probeSite, reconnectSite, type SiteSession, type SiteTarget } from "./site-session";
 
-const STORAGE_KEY = "lsew.agent.allowedOrigins";
+// Earlier authorizations covered only the direct browser API.
+const LEGACY_KEY = "lsew.agent.allowedOrigins";
+const STORAGE_KEY = "lsew.agent.allowedOrigins.v2";
 const unavailable = () => new Error("ACCESS_REVOKED: No authorized session for this document.");
-const listOptions = {
-  offset: { type: "integer", minimum: 0, maximum: 100000 },
-  limit: { type: "integer", minimum: 1, maximum: 100 },
-  maxBytes: { type: "integer", minimum: 4096, maximum: 65536 }
-};
-function lifecycleTool(name: string, description: string, properties: object, required: string[] = []) {
-  const readOnlyHint = name.startsWith("list_");
-  return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
-    annotations: { readOnlyHint, destructiveHint: name === "stop_session", idempotentHint: readOnlyHint, openWorldHint: false } };
-}
-const lifecycle = [
-  lifecycleTool("list_authorized_tabs", "List open website tabs authorized through the Workbench toolbar.", listOptions),
-  lifecycleTool("start_session", "Start Capture in one authorized tab or return its existing session.",
-    { tabId: { type: "integer", minimum: 0 }, origin: { type: "string" } }, ["tabId", "origin"]),
-  lifecycleTool("list_sessions", "List running website sessions in this browser.", listOptions),
-  lifecycleTool("stop_session", "End one session and release its temporary Evidence. Website authorization stays in effect.",
-    { panelSessionId: { type: "string" } }, ["panelSessionId"])
-];
-
 type Owner = {
   target: SiteTarget;
   controller: AbortController;
@@ -54,17 +40,23 @@ function ownsDocument(owner: Owner, target: SiteTarget) {
     owner.target.documentKey === target.documentKey;
 }
 
-const listTools = () => [...structuredClone(lifecycle), ...browserDiscovery.listTools()];
+const listTools = () => structuredClone(websiteTools);
 
 export function registerSiteAgents() {
   const owners = new Map<number, Owner>();
   const allowed = new Set<string>();
   const revoking = new Set<string>();
   const canStart = (origin: string) => allowed.has(origin) && !revoking.has(origin);
-  const initialized = chrome.storage.local.get(STORAGE_KEY).then(record => {
+  const companion = nativeAgent(callTool);
+  const initialized = chrome.storage.local.get([STORAGE_KEY, LEGACY_KEY]).then(record => {
+    if (LEGACY_KEY in record) void chrome.storage.local.remove(LEGACY_KEY).catch(() => {});
     const origins: unknown = record[STORAGE_KEY];
     if (Array.isArray(origins)) for (const origin of origins) if (typeof origin === "string") allowed.add(origin);
+    companion.sync(allowed.size > 0);
   });
+  // Wake the worker on profile startup even before a tab or popup sends
+  // its first message. Existing grants reconnect the host without Capture.
+  chrome.runtime.onStartup.addListener(() => { void initialized.then(() => companion.sync(allowed.size > 0)); });
   // A background restart discards all live sessions. A tab badge can outlive it.
   void initialized.then(() => allowed.size ? chrome.tabs.query({}) : []).then(tabs => {
     for (const tab of tabs) if (tab.id !== undefined && !tab.incognito && !owners.has(tab.id)) badge(tab.id, "");
@@ -88,11 +80,12 @@ export function registerSiteAgents() {
     const session = expected.session ?? await expected.ready.catch(() => undefined);
     await session?.close();
   }
-  async function start(tabId: number, origin: string, expectedKey?: string) {
+  async function start(tabId: number, origin: string, expectedKey?: string, signal?: AbortSignal) {
     if (!canStart(origin)) throw unavailable();
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab || tab.incognito) throw unavailable();
     const target = await probeSite(tabId, expectedKey);
+    if (signal?.aborted) throw new Error("QUERY_CANCELLED: Cancelled.");
     if (!target || origin !== target.origin || !canStart(origin)) throw unavailable();
     let owner = owners.get(tabId);
     if (owner && owner.target.documentKey !== target.documentKey) {
@@ -141,6 +134,7 @@ export function registerSiteAgents() {
   async function callTool(name: string, input: Record<string, unknown> = {}, signal?: AbortSignal, scope?: SiteTarget) {
     try {
       if (signal !== undefined && !(signal instanceof AbortSignal)) throw new Error("INVALID_ARGUMENT: Expected an AbortSignal.");
+      if (!websiteToolNames.has(name)) throw unavailable();
       const args = copyArguments(input);
       if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("INVALID_ARGUMENT: Expected JSON arguments.");
       await initialized;
@@ -152,7 +146,7 @@ export function registerSiteAgents() {
         if (scope && (args.tabId !== scope.tabId || args.origin !== scope.origin)) throw unavailable();
         if (!Number.isSafeInteger(args.tabId) || Number(args.tabId) < 0 || typeof args.origin !== "string" ||
             Object.keys(args).length !== 2) throw new Error("INVALID_ARGUMENT: Supply the exact tabId and origin.");
-        return agentToolResult(await start(Number(args.tabId), args.origin, scope?.documentKey));
+        return agentToolResult(await start(Number(args.tabId), args.origin, scope?.documentKey, signal));
       }
       if (scope) await verifyDocument(scope);
       const owner = scope ? owners.get(scope.tabId) : ownerOf(args.panelSessionId);
@@ -191,18 +185,21 @@ export function registerSiteAgents() {
       await chrome.storage.local.set({ [STORAGE_KEY]: [...allowed].filter(site => site !== origin) });
       allowed.delete(origin);
       revoking.delete(origin);
+      companion.sync(allowed.size > 0);
       await Promise.all(closing);
     }
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     let current = tab?.active && !tab.incognito ? await probeSite(tabId) : null;
-    if (!current && tab && action === "status" && request.reconnect === true) {
-      current = await reconnectSite(tab);
+    if (action === "status" && request.reconnect === true) {
+      companion.sync(allowed.size > 0);
+      if (!current && tab) current = await reconnectSite(tab);
     }
     if (action !== "status" && action !== "revoke") {
       if (!current || current.origin !== origin) throw new Error("The active website changed. Reopen Workbench.");
       if (action === "allow") {
         await chrome.storage.local.set({ [STORAGE_KEY]: [...new Set([...allowed, origin])] });
         allowed.add(origin);
+        companion.sync(true);
       } else {
         const owner = ownerOf(request.panelSessionId);
         if (!owner?.session || owner.target.tabId !== tabId || owner.target.documentKey !== current.documentKey) throw unavailable();
@@ -214,7 +211,7 @@ export function registerSiteAgents() {
     const session = owner && owner.target.documentKey === current?.documentKey ? owner.session : undefined;
     return { origin: current?.origin ?? null, authorized: !!current && allowed.has(current.origin),
       ...(revoking.size ? { error: "Could not save revocation. Access is blocked until restart. Retry revocation for " + [...revoking].join(", ") + "." } : {}),
-      sessionId: session?.panelSessionId, sites: [...allowed].sort(), review: session?.review() };
+      companion: companion.status(), sessionId: session?.panelSessionId, sites: [...allowed].sort(), review: session?.review() };
   }
 
   // The browser agent has no control for granting access or approving a send.
@@ -240,7 +237,7 @@ export function registerSiteAgents() {
   chrome.tabs.onRemoved.addListener(tabId => { void stop(tabId); });
   Object.defineProperty(globalThis, "lightstreamerWorkbench", { configurable: true, value: Object.freeze({
     ...browserDiscovery,
-    instructions: "Use list_authorized_tabs, start_session with the exact tabId and origin, then get_status with panelSessionId. " + browserDiscovery.instructions,
+    instructions: WEBSITE_INSTRUCTIONS,
     listTools,
     callTool: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => callTool(name, args, signal)
   }) });

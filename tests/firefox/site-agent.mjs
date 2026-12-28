@@ -1,16 +1,23 @@
 // Run with node tests/firefox/site-agent.mjs after an analytics-disabled Firefox build.
 // --idle covers an active and a dormant Firefox background. --official also
 // exercises the repository's disposable Lightstreamer server fixture.
+// --companion runs all tool calls over stdio and real Firefox Native Messaging
+// on macOS or Linux. Build the matching companion before running this proof.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepareFirefoxTestInput } from "../../scripts/browser-test-input.mjs";
 import { proveOfficialClient } from "../support/site-agent-fixture.mjs";
+import { testHome, testMcpClient } from "../support/native-mcp.mjs";
 
+const companion = process.argv.includes("--companion");
+if (companion) assert.ok(["darwin", "linux"].includes(process.platform), "This proof never edits the Windows registry.");
 const official = process.argv.includes("--official");
 const idle = process.argv.includes("--idle");
 const artifacts = resolve(process.env.LSEW_FIREFOX_ARTIFACTS ?? "test-results/firefox-site-agent");
@@ -18,10 +25,13 @@ await mkdir(artifacts, {recursive: true});
 const binary = process.env.LSEW_FIREFOX_BINARY ?? (process.platform === "darwin" ? "/Applications/Firefox.app/Contents/MacOS/firefox" : process.platform === "win32" ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "/usr/bin/firefox");
 const python = process.env.LSEW_FIREFOX_PYTHON ?? resolve(".cache/firefox-tools", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const input = await prepareFirefoxTestInput({rootDir: process.cwd()});
+// Firefox finds the user Native Messaging registration outside the profile.
+const home = await realpath(await mkdtemp(join(tmpdir(), "lsew-firefox-")));
+let mcp;
 const driver = spawn(python, ["scripts/firefox-driver.py", "--binary", binary,
   "--dist", input.extensionDir,
   "--artifacts", artifacts
-], {stdio: ["pipe", "pipe", "inherit"]});
+], {stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...testHome(home) }});
 const replies = createInterface({input: driver.stdout})[Symbol.asyncIterator]();
 let sequence = 0;
 
@@ -89,7 +99,8 @@ async function press(label) {
 }
 
 async function tool(name, args = {}, denied = false) {
-  const reply = await background(`window.lightstreamerWorkbench.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+  const reply = mcp ? await mcp.callTool({name, arguments: args})
+    : await background(`window.lightstreamerWorkbench.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
   assert.ok(reply?.structuredContent && reply.content[0]?.type === "text", `${name} returns a structured tool reply.`);
   assert.equal(Boolean(reply.isError), denied, `${name}: ${reply.content[0].text.slice(0, 500)}`);
   if (denied) assert.ok(reply.structuredContent.error.code);
@@ -121,6 +132,7 @@ async function liveEvidence(panelSessionId, item) {
 }
 
 try {
+  if (companion) mcp = await testMcpClient(home, "lightstreamer-workbench@imom39a", "firefox");
   const url = official
     ? new URL(process.env.LSEW_FIREFOX_FIXTURE_URL ?? "http://127.0.0.1:8080/mutate-reinject.html?capture=listener&server-injection=1")
     : await loopback();
@@ -128,6 +140,11 @@ try {
   if (official) assert.equal(url.pathname + url.search, "/mutate-reinject.html?capture=listener&server-injection=1");
   const other = await loopback();
   const {version} = await command("start");
+  if (companion) {
+    const base = await command("chrome", {expression: 'return Services.dirsvc.get("XREUserNativeManifests", Ci.nsIFile).path;'});
+    assert.equal(base, join(home, process.platform === "darwin" ? "Library/Application Support/Mozilla" : ".mozilla"),
+      "Firefox must look for hosts in the disposable home.");
+  }
   if (process.env.LSEW_FROZEN_RELEASE_MANIFEST) {
     await background("browser.storage.local.set({'lsew.usage.enabled.v1': false}).then(() => true)");
     assert.equal(await background("browser.permissions.getAll().then(value => value.data_collection?.includes('technicalAndInteraction') ?? false)"), false);
@@ -139,6 +156,10 @@ try {
   const target = {tabId, origin: url.origin};
   const wrong = {tabId, origin: other.origin};
   const authorized = async () => (await tool("list_authorized_tabs")).items;
+  const checkNoAccess = async () => {
+    if (mcp) assert.equal((await tool("list_authorized_tabs", {}, true)).error.code, "ACCESS_REVOKED");
+    else assert.deepEqual(await authorized(), []);
+  };
   const sessions = async () => (await tool("list_panel_sessions")).items;
   const start = async () => {
     const {panelSessionId} = await tool("start_session", target);
@@ -151,18 +172,23 @@ try {
     await tool("get_status", {panelSessionId}, true);
   };
   const catalog = await background("window.lightstreamerWorkbench.listTools().map(tool => tool.name)");
+  if (mcp) assert.deepEqual((await mcp.listTools()).tools.map(tool => tool.name), catalog);
   for (const name of ["list_authorized_tabs", "list_sessions", "list_panel_sessions", "start_session", "stop_session", "get_status", "query_evidence"]) {
     assert.ok(catalog.includes(name), name);
   }
   assert.deepEqual(await views(), ["background"]);
   assert.equal(await page("typeof window.lightstreamerWorkbench"), "undefined");
-  assert.deepEqual(await authorized(), []);
+  await checkNoAccess();
   await tool("start_session", target, true);
   await openPopup(url.origin);
   await closePopup();
-  assert.deepEqual(await authorized(), [], "Closing the popup grants nothing.");
+  await checkNoAccess();
   await openPopup(url.origin);
   await press("Allow on this website");
+  if (mcp) {
+    await wait(() => popup('document.querySelector("#guidance").textContent.startsWith("Node companion connected.")'),
+      "the Firefox Native Messaging connection");
+  }
   await wait(async () => (await authorized()).length, "explicit website authorization");
   await closePopup();
   assert.deepEqual((await authorized()).map(({tabId, origin}) => ({tabId, origin})), [target]);
@@ -205,7 +231,7 @@ try {
   await tool("stop_session", {panelSessionId});
   await ended(panelSessionId);
   assert.equal(await background(`browser.action.getBadgeText({tabId: ${tabId}})`), "");
-  if (idle) {
+  if (idle && !mcp) {
     // With no active capture Firefox should suspend the event page. An
     // authorized Firefox debugging client can then wake the add-on by ID.
     await delay(35_000);
@@ -241,17 +267,23 @@ try {
   await openPopup(url.origin);
   await press("Revoke access");
   await press("Confirm revocation");
-  await ended(revoked);
+  await wait(() => popup('document.querySelector("#status").textContent === "Not allowed"'), "toolbar revocation");
+  if (mcp) await tool("get_status", {panelSessionId: revoked}, true);
+  else await ended(revoked);
   await closePopup();
-  assert.deepEqual(await authorized(), []);
+  await checkNoAccess();
   await tool("start_session", target, true);
   assert.deepEqual(await tabs(), original);
   assert.deepEqual(await views(), ["background"]);
-  await writeFile(resolve(artifacts, "result.json"), JSON.stringify({version, official, idle, result:"PASS"}, null, 2) + "\n");
+  await writeFile(resolve(artifacts, "result.json"), JSON.stringify({version, official, idle, companion, result:"PASS"}, null, 2) + "\n");
+  if (mcp) console.log("Firefox Native Messaging and stdio MCP passed without DevTools.");
   console.log("Firefox toolbar authorization, exact origin, live Evidence, session stops, navigation and revocation passed.");
 } finally {
   if (driver.exitCode === null) await command("quit").catch(() => undefined);
   driver.stdin.end();
+  if (driver.exitCode === null && !driver.signalCode) await once(driver, "exit");
+  await mcp?.close();
   for (const server of servers) server.close();
   await input.dispose();
+  await rm(home, { recursive: true, force: true, maxRetries: 5 });
 }

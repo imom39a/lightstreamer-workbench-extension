@@ -86,8 +86,9 @@ test("desktop home is a documentation overview with real task routes", async ({ 
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/developer-guide/"]')).toContainText("Inspect activity");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/local-injection/"]')).toContainText("Test an Item Update");
   await expect(main.locator('.a-task-list a[href="/lightstreamer-workbench-extension/docs/server-injection/"]')).toContainText("Send a Client Message");
-  await expect(main.getByRole("heading", { name: "Connect a browser agent" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "browser agent guide" })).toHaveAttribute("href", "/lightstreamer-workbench-extension/docs/agent-access/");
+  await expect(main.getByRole("heading", { name: "Connect an agent" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "agent setup guide" })).toHaveAttribute("href", "/lightstreamer-workbench-extension/docs/agent-access/");
+  await expect(main).toContainText("Node MCP companion");
   await expect(main).toContainText("Requested Evidence may reach your model provider");
   await expect(main).not.toContainText("Debug Lightstreamer in Chrome DevTools.");
   await expect(page.getByRole("navigation", { name: "Guides" })).toBeVisible();
@@ -134,30 +135,53 @@ test("documentation directory links to all task procedures", async ({ page }) =>
   await expectNoHorizontalOverflow(page);
 });
 
-test("Agent access explains browser permissions, skill installation and human review", async ({ page }, testInfo) => {
+test("Agent access covers agent installation, connection, website grants and human review", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("docs/agent-access/");
   await expect(page.getByRole("heading", { name: "Agent access" })).toBeVisible();
   const article = page.locator(".article-content");
-  await expect(article).toContainText("browser-only source build");
-  await expect(article).toContainText("Ordinary page controls cannot discover Workbench");
-  await expect(article).toContainText("kfpgbhfphbhkebglopimjhfnnmbifocf");
-  await expect(article).toContainText("lightstreamer-workbench@imom39a");
+  for (const [agent, config] of [
+    ["Claude Code", "claude mcp add"], ["Codex", "codex mcp add"],
+    ["Kiro", ".kiro/settings/mcp.json"], ["Cursor", ".cursor/mcp.json"],
+    ["GitHub Copilot", "MCP: List Servers"]
+  ]) {
+    await expect(article.getByRole("link", { name: agent, exact: true }).first()).toHaveAttribute("href", /^https:\/\//);
+    await expect(article).toContainText(config);
+  }
+  await expect(article).toContainText("--browser chrome");
+  await expect(article).toContainText("mcp --browser");
+  await expect(article).toContainText("2.2.0");
+  await expect(article).toContainText("0.2.0");
+  await expect(article).toContainText("Native Messaging");
+  await expect(article).toContainText("Node.js 22.12.0");
+  await expect(article).toContainText("node agent/dist/cli.mjs setup --browser chrome --extension-id");
+  await expect(article).toContainText("node agent/dist/cli.mjs setup --browser firefox");
+  await expect(article).toContainText("mcpServers");
+  await expect(article).toContainText(".kiro/settings/mcp.json");
+  await expect(article.getByRole("link", { name: "Kiro on Windows with Edge" })).toHaveAttribute("href",
+    "https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/agents/kiro-edge-verification.md");
+  await expect(article).toContainText("Edge is unverified");
   await expect(article).toContainText(".agents/skills/lightstreamer-workbench/SKILL.md");
   await expect(article.getByRole("link", { name: "skill folder" })).toHaveAttribute("href", "https://github.com/imom39a/lightstreamer-workbench-extension/tree/main/.agents/skills/lightstreamer-workbench");
   await expect(article).toContainText("Access starts off");
   await expect(article).toContainText("Allow on this website");
-  await expect(article).toContainText("exactly one live match for the authorized tab and origin");
-  await expect(article).toContainText("without reloading the page");
+  await expect(article).toContainText("Allow previously approved websites again");
+  await expect(article).toContainText("Node companion connected.");
+  await expect(article).toContainText("Local programs running as your user");
+  await expect(article).toContainText("DevTools can stay closed");
+  await expect(article).toContainText("one browser profile");
+  for (const tool of ["list_authorized_tabs", "start_session", "get_status", "stop_session"]) {
+    await expect(article).toContainText(tool);
+  }
   await expect(article.getByRole("link", { name: "Basic Chat Demo" })).toHaveAttribute("href", "https://demos.lightstreamer.com/ChatDemo/");
-  await expect(article).toContainText("Do not use Send or Server Injection");
   await expect(article).toContainText("Stop session");
   await expect(article).toContainText("Revoke access");
-  await expect(article).toContainText("Use browser agent");
-  await expect(article.getByRole("img", { name: /Agent access Off.*Use browser agent/ })).toBeVisible();
+  await expect(article).toContainText("uninstall --browser");
+  await expect(article.getByRole("link", { name: "advanced browser guide" })).toHaveAttribute("href",
+    "https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/browser-agent-advanced.md");
   await expect(article).toContainText("Approval permits one send");
   await expect(article).toContainText("Do not repeat an Injection with an unknown result");
-  await expect(article).not.toContainText(/mcp|npm|npx|companion|stdio|24817/i);
+  await expect(article).not.toContainText(/globalThis|browser MCP|CDP|npx|24817|0\.1\.8|2\.0\.11/i);
   expect((await article.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(750);
   await expectNoHorizontalOverflow(page);
   await expectNoSeriousAxeViolations(page, testInfo);
@@ -174,6 +198,17 @@ test("Agent access explains browser permissions, skill installation and human re
   await expectNoHorizontalOverflow(page);
   await expectNoSeriousAxeViolations(page, testInfo);
   await attachScreenshot(page, testInfo, "agent-access-mobile");
+});
+
+test("release notes distinguish companion versions and historical connections", async ({ page }) => {
+  await page.goto("releases/");
+  const article = page.locator(".article-content");
+  await expect(article.getByRole("heading").first()).toContainText("Workbench 2.2.0");
+  await expect(article.getByRole("link", { name: "Node companion" })).toHaveAttribute("href",
+    "/lightstreamer-workbench-extension/docs/agent-access/");
+  await expect(article).toContainText("December 24, 2026");
+  await expect(article).toContainText("0.1.8 companion worked with Workbench 2.0.11");
+  await expect(article).toContainText("Neither that companion nor the new Native Messaging companion connects to 2.1.0");
 });
 
 test("customer policy and support routes stay first-party", async ({ page }) => {

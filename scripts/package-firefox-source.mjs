@@ -12,7 +12,7 @@ const metadata = JSON.parse(await readFile(resolve(root,"package.json"),"utf8"))
 const manifest = JSON.parse(await readFile(resolve(root,"dist-firefox/manifest.json"),"utf8"));
 if (manifest.version !== metadata.version || manifest.browser_specific_settings?.gecko?.id !== "lightstreamer-workbench@imom39a") throw new Error("Build the matching Firefox release before packaging its source.");
 const paths = execFileSync("git", ["ls-files", "-z"], {cwd:root,encoding:"utf8"}).split("\0").filter(path =>
-  /^(src\/|public\/|scripts\/.*\.mjs$)/.test(path) || ["package.json","package-lock.json","tsconfig.json","vite.config.ts","LICENSE","PRIVACY.md"].includes(path));
+  /^(src\/|public\/|scripts\/.*\.mjs$)/.test(path) || ["agent/package.json","package.json","package-lock.json","tsconfig.json","vite.config.ts","LICENSE","PRIVACY.md"].includes(path));
 const files = await Promise.all(paths.map(async path => ({name:path,bytes:await readFile(resolve(root,path))})));
 const env = loadEnv("production",root,"VITE_LSEW_");
 // Only the extractable analytics ingestion configuration already shipped in

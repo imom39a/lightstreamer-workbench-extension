@@ -3,7 +3,7 @@ const scopedRead = "Find a known item directly with search_scope. Verify its anc
 /** Bounded static contract and workflow text, intentionally independent of a Panel Session. */
 export const AGENT_READ_GUIDANCE = `# Lightstreamer Workbench agent read contract
 
-Call list_panel_sessions and get_status for the exact inspected tab. Check readContract.version and capabilities. Resolve ambiguity first. Reuse a verified panel and scopeId until navigation, reconnection, access changes or target retirement. A connection alone cannot prove page readiness.
+For website sessions, call list_authorized_tabs and start_session with the exact tabId and origin. For direct access to a shared panel, use list_panel_sessions. Call get_status with the verified panelSessionId. Check readContract.version and capabilities. Resolve ambiguity first. Reuse a verified panel and scopeId until navigation, reconnection, access changes or target retirement. A connection alone cannot prove page readiness.
 
 ${scopedRead} Use search_evidence for text. Use summarize_evidence for counts or large breakdowns. For a small breakdown and one example, discover one unfiltered facet with query_evidence. Page that facet using its nested cursor at the returned readPoint. Align examples with the same Scope, filters and summary readPoint as at. Check coverage, evaluation and omissions before interpreting absence. Counts are retained Evidence records. Use aggregate_evidence for Logical Updates and query_command_state for an exact live COMMAND item, key, pageEpoch and projection. Reads preserve human selection.
 
@@ -17,7 +17,10 @@ For an Evidence-based Local Injection, prepare without a replacement document fi
 
 This guidance does not expose live Evidence, grant access, wake a host or promise application behavior. See docs/agent-reads.md in the Workbench repository for the extended contract.`;
 
-export const AGENT_INSTRUCTIONS = `Start with list_panel_sessions, select the exact inspected tab, then check get_status.readContract and capabilities. ${scopedRead} For unfamiliar fields use get_scope.readContext and describe_stream as needed. Use summaries for counts, aggregate_evidence for Logical Updates, fieldPredicates for exact fields (no nested paths), COMMAND tools for derived rows. Resolve missing business meaning. Check coverage and omissions. NO_SHAREABLE_EXCERPT proves neither redaction nor identity. Prepare from exact Evidence without document for the full template. Preserve its fields. Check the same requestId after uncertain outcomes and verify application behavior separately. See readContract or the lightstreamer-workbench skill.`;
+const commonInstructions = `Check get_status.readContract and capabilities. ${scopedRead} For unfamiliar fields use get_scope.readContext and describe_stream as needed. Use summaries for counts, aggregate_evidence for Logical Updates, fieldPredicates for exact fields (no nested paths), COMMAND tools for derived rows. Resolve missing business meaning. Check coverage and omissions. NO_SHAREABLE_EXCERPT proves neither redaction nor identity. Prepare from exact Evidence without document for the full template. Preserve its fields. Check the same requestId after uncertain outcomes and verify application behavior separately. See readContract or the lightstreamer-workbench skill.`;
+
+export const AGENT_INSTRUCTIONS = "Start with list_panel_sessions, select the exact inspected tab, then verify the session. " + commonInstructions;
+export const WEBSITE_INSTRUCTIONS = `Start with list_authorized_tabs. Verify the user's exact tabId and origin. If ambiguous, ask. Call start_session with that pair, then get_status with the returned panelSessionId. A user grants access and approves individual Client Messages in the Workbench popup. Never retry an uncertain delivery. ${commonInstructions}`;
 
 export function investigationPrompt(question?: string) {
   const subject = question?.trim() ? question.trim().slice(0, 2000) : "the user's Lightstreamer investigation question";

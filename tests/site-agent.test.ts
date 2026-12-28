@@ -15,7 +15,7 @@ const origin = "https://quotes.example:8181";
 const other = "https://quotes.example";
 const getURL = (path: string) => "chrome-extension://workbench/" + path;
 const popup = { id: "workbench", url: getURL("extension/toolbar/index.html") };
-const storageKey = "lsew.agent.allowedOrigins";
+const storageKey = "lsew.agent.allowedOrigins.v2";
 const first = { tabId: 1, origin };
 const denied = { isError: true, structuredContent: { error: { code: "ACCESS_REVOKED" } } };
 
@@ -29,11 +29,22 @@ function fixture(initial: string[] = []) {
   const badge = vi.fn(async () => {});
   const listeners: Array<(message: unknown, sender: chrome.runtime.MessageSender, respond: (value: unknown) => void) => boolean> = [];
   let remove!: (id: number) => void;
+  let receive!: (message: object) => void;
+  let lost!: () => void;
+  const postMessage = vi.fn();
+  const disconnect = vi.fn();
+  const connectNative = vi.fn(() => ({
+    postMessage, disconnect,
+    onMessage: { addListener(listener: typeof receive) { receive = listener; } },
+    onDisconnect: { addListener(listener: typeof lost) { lost = listener; } }
+  }));
+  const native = { connectNative, postMessage, disconnect, send: (packet: object) => receive(packet), lost: () => lost() };
+  const removeLegacy = vi.fn(async () => {});
   vi.stubGlobal("chrome", {
-    runtime: { id: popup.id, getURL, onMessage: { addListener(listener: typeof listeners[number]) { listeners.push(listener); } } },
+    runtime: { onStartup: { addListener: vi.fn() }, connectNative, id: popup.id, getURL, onMessage: { addListener(listener: typeof listeners[number]) { listeners.push(listener); } } },
     tabs: { get: async (id: number) => tabs[id - 1], query: async () => tabs, sendMessage,
       onRemoved: { addListener(listener: typeof remove) { remove = listener; } } },
-    storage: { local: { get: async () => storage, set } },
+    storage: { local: { get: async () => storage, set, remove: removeLegacy } },
     action: { setBadgeText: badge }
   });
   const close = vi.fn(async () => {});
@@ -59,7 +70,7 @@ function fixture(initial: string[] = []) {
     return send<Awaited<ReturnType<BrowserTools["callTool"]>>>({ type: SITE_TOOL_CALL, documentKey, name, args }, { ...sender, ...overrides });
   }
   const tabCatalog = (source = sender) => send<unknown[]>({ type: SITE_TOOL_LIST, documentKey }, source);
-  return { api, tool: api.callTool, tabTool, tabCatalog, sender, control, storage, set, sendMessage, documents, tabs, badge, remove, close, call, decide };
+  return { native, removeLegacy, api, tool: api.callTool, tabTool, tabCatalog, sender, control, storage, set, sendMessage, documents, tabs, badge, remove, close, call, decide };
 }
 
 afterEach(() => {
@@ -70,6 +81,66 @@ afterEach(() => {
 });
 
 describe("toolbar-authorized browser sessions", () => {
+  it("requires fresh consent for the companion and rejects all native approval and grant commands", async () => {
+    const { native, removeLegacy, control, storage, call, decide, close } = fixture();
+    Object.assign(storage, { "lsew.agent.allowedOrigins": [origin] });
+    expect(await control("status", { reconnect: true })).toMatchObject({ authorized: false });
+    expect(removeLegacy).toHaveBeenCalledWith("lsew.agent.allowedOrigins");
+    expect(native.connectNative).not.toHaveBeenCalled();
+    expect(await control("allow")).toMatchObject({ companion: "connecting" });
+    expect(native.connectNative).toHaveBeenCalledWith("com.lightstreamer.workbench");
+    native.send({ type: "ready" });
+    expect(await control("status", { reconnect: true })).toMatchObject({ companion: "connected" });
+    expect(native.connectNative).toHaveBeenCalledOnce();
+    expect(openSiteSession).not.toHaveBeenCalled();
+    const invoke = async (name: string, args: object) => {
+      const id = crypto.randomUUID();
+      const response = new Promise<{ reply: ReturnType<typeof agentToolResult> }>(resolve => native.postMessage.mockImplementationOnce(resolve));
+      native.send({ type: "call", id, name, args });
+      const result = await response;
+      expect(result).toMatchObject({ type: "result", id });
+      return result.reply;
+    };
+    expect(await invoke("list_authorized_tabs", {})).toEqual(agentToolResult([first, { tabId: 2, origin }]));
+    const { panelSessionId } = (await invoke("start_session", first)).structuredContent;
+    expect(panelSessionId).toBeTruthy();
+    for (const name of ["allow", "approve", "discard", "revoke", "eval"]) {
+      expect(await invoke(name, { panelSessionId })).toMatchObject(denied);
+    }
+    expect(call).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+    expect(await invoke("get_status", { panelSessionId })).toEqual(agentToolResult({ ok: true }));
+    expect(await control("revoke")).toMatchObject({ authorized: false });
+    expect(native.disconnect).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    native.send({ type: "call", id: "late", name: "start_session", args: first });
+    expect(openSiteSession).toHaveBeenCalledOnce();
+  });
+
+  it("uses a distinct Edge host even when both browsers have the same extension ID", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0" });
+    const { control, native } = fixture();
+    await control("allow");
+    expect(native.connectNative).toHaveBeenCalledWith("com.lightstreamer.workbench.edge");
+  });
+
+  it("cancels native requests and retries a missing host only on explicit popup reopen", async () => {
+    const { native, control, tool } = fixture([origin]);
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    native.send({ type: "ready" });
+    native.send({ type: "call", id: "1", name: "get_status", args: { panelSessionId } });
+    native.send({ type: "cancel", id: "1" });
+    native.send({ type: "call", id: "2", name: "get_status", args: { panelSessionId } });
+    native.lost();
+    expect(await control("status")).toMatchObject({ companion: "unavailable", sessionId: panelSessionId });
+    expect(native.postMessage).not.toHaveBeenCalled();
+    expect(native.connectNative).toHaveBeenCalledOnce();
+    await control("status", { reconnect: true });
+    expect(native.connectNative).toHaveBeenCalledTimes(2);
+    native.send({ type: "ready" });
+    expect(await control("status")).toMatchObject({ companion: "connected" });
+  });
+
   it("repairs only on an explicit toolbar open and pins recovery to that top-level document", async () => {
     const { tabs, control, sendMessage, tool, documents, set } = fixture([origin]);
     Object.assign(tabs[0], { url: origin + "/app" });
@@ -234,11 +305,22 @@ describe("toolbar-authorized browser sessions", () => {
     expect((await tool("list_sessions")).structuredContent).toEqual({ items: [] });
   });
 
+  it("disconnects an unresponsive native host without polling it again", async () => {
+    vi.useFakeTimers();
+    const { control, native } = fixture([origin]);
+    expect(await control("status")).toMatchObject({ companion: "connecting" });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await control("status")).toMatchObject({ authorized: true, companion: "unavailable" });
+    expect(native.disconnect).toHaveBeenCalledOnce();
+    expect(native.connectNative).toHaveBeenCalledOnce();
+  });
+
   it("bounds a suspended tab and validates discovery arguments before probing", async () => {
     vi.useFakeTimers();
-    const { sendMessage, tool } = fixture([origin]);
+    const { sendMessage, tool, native } = fixture([origin]);
     expect(await tool("list_authorized_tabs", { extra: true })).toMatchObject({ isError: true });
     expect(sendMessage).not.toHaveBeenCalled();
+    native.send({ type: "ready" });
     sendMessage.mockImplementationOnce(() => new Promise(() => {}));
     const stalled = probeSite(1);
     await vi.advanceTimersByTimeAsync(1500);

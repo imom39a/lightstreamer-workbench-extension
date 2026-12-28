@@ -22,7 +22,7 @@ const pages = [
   page("docs/index.md", "docs/index.html", "Documentation", "Install Lightstreamer Workbench and learn how to inspect Lightstreamer activity.", "docs"),
   page("docs/developer-guide.md", "docs/developer-guide/index.html", "Inspect activity", "Use Workbench to capture, inspect, diagnose, and test Lightstreamer activity.", "docs"),
   page("docs/getting-started.md", "docs/getting-started/index.html", "Getting started", "Install Workbench, open its DevTools panel, and capture your first Lightstreamer session.", "docs"),
-  page("docs/agent-access.md", "docs/agent-access/index.html", "Agent access", "Allow a trusted browser agent on one website or share an existing Workbench DevTools investigation.", "docs"),
+  page("docs/agent-access.md", "docs/agent-access/index.html", "Agent access", "Connect Claude Code, Codex, Kiro or another local MCP client to an authorized website with the Node companion. DevTools can stay closed.", "docs"),
   page("docs/workspace.md", "docs/workspace/index.html", "The Workbench workspace", "Use Runtime Scope, Ordered Evidence, and Context in one workspace.", "docs"),
   page("docs/evidence.md", "docs/evidence/index.html", "Ordered Evidence", "Filter, find, select, freeze, and inspect retained Lightstreamer Evidence.", "docs"),
   page("docs/command-state.md", "docs/command-state/index.html", "Debug COMMAND lifecycles", "Trace COMMAND operations, inspect Fields, and review lifecycle diagnostics.", "docs"),

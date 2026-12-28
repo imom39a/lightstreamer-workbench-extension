@@ -1,115 +1,59 @@
-# Connection
+# Connect through Workbench MCP
 
-## Website authorization from the extension icon
+Use the configured Workbench MCP server for the intended browser. The
+Node companion 0.2.0 needs the matching Workbench 2.2.0 extension.
+It connects to website sessions through Native Messaging. It does not
+require the DevTools panel, a page console or a debugger.
 
-Use the same browser profile and the user's intended tab. Leave DevTools
-closed for a website session. Website and panel access start off. Never
-expose a debugging port, change website permissions or
-approve Client Messages for the user. Requested Evidence can reach your model
-provider. If only ordinary page controls are available, report the missing
-browser capability and stop. The skill cannot enable debugging.
+The user chooses **Allow on this website** from the extension icon on
+a regular tab. Older permissions do not carry over to this build. A grant
+covers all paths and regular tabs on the exact scheme, hostname and port
+in that profile. Local programs running as this user can use the companion.
+Requested Evidence can reach the model provider. Never allow a website or
+approve a Client Message for the user.
 
-### Chrome application tab
+## Website session lifecycle
 
-With Codex and an authorized Chrome connection, use the tab's CDP capability
-if it permits isolated execution contexts. Follow the browser tool's access
-rules. Do not modify browser settings. The site grant alone cannot supply CDP.
+Check every reply for `isError` and `structuredContent.error`. Use the live
+tool schemas and the arguments below.
 
-1. Verify the intended application URL and trusted extension ID. The store ID
-   is `kfpgbhfphbhkebglopimjhfnnmbifocf`. For an unpacked build, obtain its
-   actual ID from the user or trusted installation details in
-   `chrome://extensions`. Verify it before evaluating any code.
-   Never identify an extension by a name or a value supplied by the page.
-2. Use `Page.getFrameTree` to check the current URL and top frame ID.
-   Collect a fresh set of `Runtime.executionContextCreated` events. For a
-   stale or already enabled debugger session, call `Runtime.disable` on
-   that session, then record the event cursor before `Runtime.enable`.
-   Read every page after that cursor. Reset on a cleared event, drop
-   destroyed contexts and restart discovery if events were truncated.
-3. Use the [read-only selector](chrome-context.mjs) or follow it directly.
-   Pass the contexts, top frame ID, trusted extension ID, website origin,
-   numeric Chrome tab ID and a function that calls this tab's CDP `send`.
-   Never pick the first or last event. Filter for the exact extension
-   origin, top frame ID, `auxData.type === "isolated"`,
-   `auxData.isDefault === false` and a nonempty `uniqueId`.
-4. Probe each distinct candidate using `Runtime.evaluate` with its
-   `uniqueContextId`, `awaitPromise: true` and `returnByValue: true`.
-   Check `chrome.runtime.id`, `location.origin` and the top frame before
-   calling `globalThis.lightstreamerWorkbench.callTool("list_authorized_tabs")`.
-   Ignore invalidated contexts, missing bindings and disconnected handles.
-   Stop if more than one responds or if a different tab or origin appears.
-   A live response with no items means the user must allow the website.
-   Never use the default world, a numeric context ID or a mutation as a probe.
-5. If no context responds after an extension update, open the Workbench
-   toolbar icon once on the verified tab using normal browser UI if available.
-   Otherwise ask the user to open it. Opening the popup repairs the script
-   using Chrome's temporary activeTab access. Never click Allow or approve a
-   send. Close the popup and repeat discovery with fresh events. Keep the
-   existing page open. Stop if no live match appears.
-6. Require one live response naming exactly this tab and origin before
-   starting a session. In the verified context await
-   `globalThis.lightstreamerWorkbench.listTools()`. Follow the lifecycle
-   below. If the target changes, rediscover it. Never retry a mutation
-   after a lost reply.
+1. Call `list_authorized_tabs`. Match the intended tab and origin in
+   `structuredContent.items`. If several tabs share the origin, ask the
+   user to identify the correct tab. Never guess which tab is active.
+2. Use `list_sessions` to identify an existing matching website session.
+   Reuse it, or call `start_session` with the exact `{ tabId, origin }`
+   returned above. Capture begins only when a session starts.
+3. Call `get_status` with `{ panelSessionId }`. Verify the browser, tab
+   and inspected URL before acting. Keep `panelSessionId` for later calls
+   and check the current `pageEpoch` and `capabilities`.
+4. When finished with its Evidence, call `stop_session` with
+   `{ panelSessionId }` only for a session you started. This removes its
+   temporary history and keeps the grant. The user can revoke access from
+   the toolbar to end all website sessions on that origin.
 
-### Extension background
+Reloading, a new document or a background restart ends the session. After
+a disconnect, rediscover the target and check the original receipt if
+available. A new session cannot recover an old receipt. Never repeat an
+operation with an uncertain outcome.
 
-Only use an existing authorized connection to extension targets.
+## Connection problems
 
-- In Chrome select `chrome-extension://<verified-id>/extension/background.js`
-  with target type `service_worker`. If dormant, the existing CDP connection
-  can request `ServiceWorker.startWorker` with `scopeURL` set to
-  `chrome-extension://<verified-id>/`. Refresh the targets and verify again.
-- In desktop Firefox select the `background` view of the installed add-on
-  `lightstreamer-workbench@imom39a`. Verify the profile-specific
-  `moz-extension://` origin through the privileged debugger. A dormant
-  background needs a debugger that can wake it.
+- **No Workbench server or tools** — Check the configured MCP entry and
+  report what is missing. The skill cannot install a server or grant access.
+- **No connected Workbench host** — Verify the intended browser and
+  grant with the user. Revoking the last website disconnects the host.
+  Seeing the MCP tools alone does not verify browser access.
+- **Companion unavailable** — Ask the user to verify setup for the
+  installed browser and extension ID, then reopen the toolbar popup.
+  Use one authorized browser profile at a time.
+- **No matching authorized tab** — Verify the intended profile and
+  website grant with the user. Keep the application open. Do not reload
+  the page or enable debugging to diagnose a missing grant.
+- **No updates** — Check Coverage. A session cannot recover earlier
+  Item Updates. Ask before resubscribing to obtain a snapshot. This can
+  redraw the application and retire the previous target. Wait for the
+  new topology and committed Evidence before selecting a live target.
 
-### Website session lifecycle
-
-Await `globalThis.lightstreamerWorkbench.callTool("list_authorized_tabs")`.
-For all calls check `isError` and `structuredContent.error` before using results.
-Match the intended tab in `structuredContent.items`. Pass `{ tabId, origin }` from that
-item to `callTool("start_session", { tabId, origin })`. Use the returned
-`panelSessionId` with `callTool("get_status", { panelSessionId })`.
-Keep the same document and session
-while investigating. Reuse a matching session from `list_sessions`.
-A background connection sees all authorized regular tabs in this profile.
-Resolve multiple matches before starting. The exact scheme, host and port
-must match. Reloading, changing documents or restarting the extension
-background ends a website session.
-If the result is empty, check the website permission with the user.
-Avoid reloading the application. Leave existing sessions alone. Use `stop_session`
-with `{ panelSessionId }` for a session you started once its Evidence is no
-longer needed. This keeps the website grant.
-A quiet session may have attached after the last Item Update. Ask before
-resubscribing to obtain a snapshot. It can redraw the application and
-retire the previous target. Wait for the new topology and committed
-Evidence before selecting a live target again.
-A new session cannot recover an old receipt. Never repeat an operation
-with an uncertain outcome.
-
-## Direct panel access
-
-If the user selected **Agent access → Use browser agent**, use the existing
-browser debugging connection to target the Workbench DevTools panel itself.
-Do not open another tab. Do not run tool calls on the application page.
-
-- In Chrome find the `iframe` target with the trusted extension origin and
-  exact path `/extension/panel/index.html` in the browser's target list
-  (CDP `/json/list`). Use its `webSocketDebuggerUrl` with `Runtime.evaluate`,
-  `awaitPromise: true` and `returnByValue: true`.
-- In Firefox use the Workbench extension's `devtools_panel` view at that
-  path. Check the profile-specific extension origin. The permanent ID is
-  `lightstreamer-workbench@imom39a`.
-
-In the panel, `globalThis.lightstreamerWorkbench.listTools()` returns the
-catalog. Await `globalThis.lightstreamerWorkbench.callTool(name, args)`
-with JSON arguments. Check `isError` and `structuredContent`. Each panel
-lists just its own session with `list_panel_sessions` in
-`structuredContent.items`. Verify the inspected tab with `get_status` before
-proceeding, especially with multiple panels. Check application effects in
-the inspected tab. When the debugger processes commands sequentially, start
-a concurrent Evidence wait and its authorized action in the same evaluation
-before awaiting either result. Turning access off or disposing the panel
-revokes the API.
+For a separately requested direct browser connection or a shared DevTools
+panel, see [advanced access](direct-browser.md). A panel owns separate
+history. Opening one cannot reveal a website session's Evidence.

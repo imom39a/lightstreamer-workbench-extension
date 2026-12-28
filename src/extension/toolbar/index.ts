@@ -138,15 +138,21 @@ function render(next: SiteControlsStatus) {
     if (restore) target.focus();
   }
   if (change) showAccess(next);
-  if (change || draft?.requestId !== displayed?.review?.requestId ||
-      draft?.fingerprint !== displayed?.review?.fingerprint || draft?.approved !== displayed?.review?.approved) {
+  const reviewChanged = change || draft?.requestId !== displayed?.review?.requestId ||
+    draft?.fingerprint !== displayed?.review?.fingerprint || draft?.approved !== displayed?.review?.approved;
+  if (reviewChanged) {
     showReview(next);
+    element("privacy").hidden = !origin || !review.hidden;
+  }
+  if (reviewChanged || next.companion !== displayed?.companion) {
+    const connection = next.companion === "connected" ? "Node companion connected."
+      : next.companion === "connecting" ? "Connecting to Node companion…"
+      : "Node companion unavailable. Check setup and reopen this popup.";
     element("guidance").textContent = !origin ? "Open a regular HTTP or HTTPS website. If you just installed Workbench, reload the website."
       : !authorized ? "Allowing access does not start Capture. Until you revoke access, an agent can start Capture in any regular tab on this origin."
-      : !sessionId ? "No active session in this tab. Capture starts only when an agent requests it."
+      : !sessionId ? connection + " Capture starts only when an agent requests it."
       : draft && !draft.approved ? "An agent has requested approval to send a Client Message."
-      : "An agent session is active in this tab.";
-    element("privacy").hidden = !origin || !review.hidden;
+      : connection + " An agent session is active in this tab.";
   }
   sites.hidden = false;
   displayed = next;

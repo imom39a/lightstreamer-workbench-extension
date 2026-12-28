@@ -11,9 +11,9 @@ Missing Evidence does not prove that an event did not occur. Reloading ends a we
 
 After an extension update or reload, an open tab can still contain an old Workbench script.
 
-1. In Chrome, ask the agent to refresh its list of isolated contexts and check each trusted Workbench context in the top frame. It should continue only if exactly one live context reports the intended authorized tab and origin.
-2. If all contexts are invalid, open the **Lightstreamer Workbench** toolbar icon once on that tab. Codex can open it when supported. Chrome repairs the connection in place using the existing permission. No page reload or setup change is needed.
-3. Ask the agent to [check the connection]({{site}}docs/agent-access/#check-the-connection) again. If the website needs permission, review the exact origin yourself before allowing it. Never repeat an Injection after a lost reply.
+1. In Chrome, open the Workbench icon on the affected tab. This can restore the connection without reloading the page.
+2. Review the displayed origin. If permission is missing, choose **Allow on this website** only if you trust the site.
+3. Ask the agent to [check the connection]({{site}}docs/agent-access/#check-the-connection) again. Never repeat an Injection after a lost reply.
 
 If the app started before you first installed Workbench, some existing clients may be missing. Save your work before reloading to capture them from startup. Reloading ends the current session.
 
@@ -21,7 +21,7 @@ For a disconnected DevTools panel, reopen DevTools. In Firefox, reload the inspe
 
 For an unpacked build, keep Developer mode enabled in `chrome://extensions`.
 
-Firefox temporary developer installs use `about:debugging#/runtime/this-firefox` and disappear when Firefox exits. Regular users should use the signed Mozilla Add-ons release.
+Firefox temporary developer installs use `about:debugging#/runtime/this-firefox` and disappear when Firefox exits. For the source companion, load the matching temporary add-on again after a restart.
 
 ## Older Evidence is missing
 
@@ -45,9 +45,13 @@ Retired objects remain available for inspection but cannot receive Local Injecti
 
 ## An agent cannot find Workbench
 
-Check the build, profile, exact origin and [browser connection]({{site}}docs/agent-access/#check-the-connection). Ordinary page access cannot discover the tools. Chrome needs access to the verified isolated Workbench context or extension background. Firefox needs privileged add-on background access. The optional skill explains the connection.
+- **No Workbench tools** — Check that the [extension and companion]({{site}}docs/agent-access/#set-up-once) match. Verify the printed server entry in your agent settings. In Claude Code, Codex or Kiro CLI, run `/mcp` to check the server.
+- **Node companion unavailable. Check setup and reopen this popup.** — Check the browser, Node path, account and installation ID. Repeat setup for this browser and reopen the toolbar popup. Check with your administrator if policy blocks Native Messaging.
+- **No connected Workbench host** — Open the Workbench icon on your tab. The extension connects to the host only while at least one site is allowed. A list of MCP tools in your agent only confirms that the local server is running.
+- **Empty tab list** — Use one browser profile with website permission. Check the exact origin. Allow previously approved websites again after upgrading to 2.2.0.
+- **Allowed** — Permission is in place. Ask the agent to [start a session]({{site}}docs/agent-access/#check-the-connection). The badge shows **ON** during Capture.
 
-If the agent needs an open panel's history, choose **Agent access → Use browser agent** in that panel. The debugger must be able to select the panel frame. Website sessions have separate history.
+To share a DevTools panel's separate history, use [advanced browser access]({{site}}docs/agent-access/#share-an-existing-panel).
 
 ## The interface differs from this guide
 

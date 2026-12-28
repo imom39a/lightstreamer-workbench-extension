@@ -1,11 +1,9 @@
 import { copyArguments } from "../../bridge/tool-arguments";
 import { AGENT_INSTRUCTIONS, AGENT_READ_GUIDANCE, investigationPrompt } from "../../agent/guidance";
 import type { BrowserChannel } from "../../agent/browser-channel";
-import { AGENT_TOOLS } from "../../agent/protocol";
+import { panelTools as browserTools } from "../../agent/website-tools";
 import { createAgentToolClient } from "../../agent/tool-client";
 import { agentToolFailure } from "../../agent/tool-result";
-
-const browserTools = AGENT_TOOLS.map(({ mutation: _mutation, ...tool }) => tool);
 
 export const browserDiscovery = Object.freeze({
   listTools: () => structuredClone(browserTools),

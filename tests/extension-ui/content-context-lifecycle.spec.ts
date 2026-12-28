@@ -86,7 +86,7 @@ test("extension reload retires the old content bridge without interrupting page 
     const origin = new URL(page.url()).origin;
     const extensionId = new URL(worker.url()).hostname;
     const tabId = await worker.evaluate(async site => {
-      await chrome.storage.local.set({ "lsew.agent.allowedOrigins": [site] });
+      await chrome.storage.local.set({ "lsew.agent.allowedOrigins.v2": [site] });
       return (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id!;
     }, origin);
     await page.getByRole("textbox", { name: "Draft" }).fill("Keep my edits");

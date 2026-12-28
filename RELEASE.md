@@ -13,9 +13,27 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
+## Release candidate 2.2.0 with Node companion 0.2.0
+
+The website session API now accepts MCP stdio calls through a per-user
+Native Messaging host. The shared manifest adds `nativeMessaging` for
+communication with this local program. Chrome and Firefox share the same
+permission and version. No additional website host permissions or analytics
+categories are needed. Setup is explicit. Users must grant websites again
+because the companion makes those sites accessible to other processes
+under the same OS account. Stop keeps the grant. Revoking the last website
+disconnects the native host. The 0.1.8 loopback service is incompatible.
+
+Before publication, review the new permission, user disclosure, store
+listings and submission notes for both browsers. Verify setup, upgrade and
+uninstall on Windows, macOS and Linux. Test the tarball produced by
+`npm run agent:pack` with each matching extension. See
+[verification](CONTRIBUTING.md) and the [Edge test plan](docs/agents/kiro-edge-verification.md).
+Build the companion from the matching checkout. Publishing it to npm is separate from store distribution.
+
 ## Version 2.1.0 browser agent release — December 24, 2026
 
-**Chrome is under review.** The Chrome Web Store accepted the frozen 2.1.0
+**Chrome 2.1.0 is public.** The Chrome Web Store status API confirmed 100% publication on December 28. At submission time, the Chrome Web Store accepted the frozen 2.1.0
 ZIP and the request to publish automatically after review. A separate status
 check returned `PENDING_REVIEW` for 2.1.0 at 100% and `PUBLISHED` for 2.0.11
 at 100%. The listing, fourth screenshot, reviewer instructions and permission
@@ -29,7 +47,7 @@ After the maintainer accepted Mozilla's
 agreement and policies, the Developer Hub confirmed “Version Submitted” for
 the public desktop Firefox listing. [Version 6920621](https://addons.mozilla.org/en-US/developers/addon/lightstreamer-workbench/versions/6920621)
 shows file `5464630`, Firefox 140+, Apache License 2.0, the paired reviewer
-source and the exact [release and reviewer notes](store-listing/firefox-submission.json).
+source and the exact [release and reviewer notes](https://github.com/imom39a/lightstreamer-workbench-extension/blob/bf759fea85d3b0ad3366f7ab9d6530a168c946d9/store-listing/firefox-submission.json).
 Mozilla initially showed “Awaiting Review” and then approved the version on
 December 24. The public listing, fourth screenshot and hosted privacy notice
 now cover browser agent access. The notice retains disclosures for earlier

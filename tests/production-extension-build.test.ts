@@ -44,7 +44,7 @@ describe("production built-extension boundary", () => {
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.devtools_page).toBe("devtools.html");
     expect(manifest.action.default_popup).toBe("extension/toolbar/index.html");
-    expect(manifest.permissions).toEqual(expect.arrayContaining(["activeTab", "scripting", "storage"]));
+    expect(manifest.permissions).toEqual(expect.arrayContaining(["activeTab", "scripting", "storage", "nativeMessaging"]));
     const popup = await readFile(resolve(outputDirectory, manifest.action.default_popup), "utf8");
     expect(popup).toContain("Allow on this website");
     expect(popup).toContain("Revoke access");

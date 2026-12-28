@@ -46,12 +46,18 @@ Use the [Support page](https://imom39a.github.io/lightstreamer-workbench-extensi
 
 ## Data-handling reminder
 
-The browser-only source build starts with agent access off. Workbench opens
-no network listener. Use an agent you trust with existing debugging access.
-The agent may have independent privileges to read data, run code and operate
-controls in your browser. A Workbench grant does not identify an individual
-agent. Revoking it leaves the agent's own browser permissions in place.
+Agent access starts off. Workbench opens no network listener. A website
+grant does not identify one individual agent. Direct browser agents may
+have independent permissions to inspect and control your browser.
+Revoking a website grant leaves those permissions in place.
 
+- For 2.2.0, install only the matching Node companion from
+  a trusted source and verify the exact extension ID. The browser starts
+  the host while website access is granted. Other local programs running
+  under the same account can use these tools. Avoid shared OS accounts.
+  Keep the companion directory private and use one authorized profile.
+  Earlier website grants require a new decision. Revoke all websites before
+  removing the companion. No browser debugging port is required.
 - Check the exact scheme, hostname and port before choosing **Allow on this
   website**. The grant covers all regular tabs on that origin in this profile.
   **Stop session** keeps the grant. **Revoke access** removes it and ends all
@@ -79,6 +85,6 @@ automatically repeat an uncertain operation.
 Earlier versions can automatically connect open panels to a local service
 without authentication. Any local process able to reach that service may use
 the connected panel. Disable access in each older panel and stop the service
-in your agent app when switching to browser access.
+in your agent app when upgrading.
 
 Each website or DevTools session owns its own temporary Event History. A controlled Close tries to erase this History. An abnormal stop can prevent erasure. Residual data can remain until the browser runs the extension again. A new Panel Session does not load this data. Do not attach private production events, exports, or screenshots to public issues or pull requests.

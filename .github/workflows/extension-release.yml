@@ -157,7 +157,7 @@ jobs:
         run: node scripts/release.mjs restore --bundle release/frozen-input/release-bundle.zip --out-dir release/frozen --expected-source "$GITHUB_SHA"
       - run: npm run typecheck
       - name: Prove browser agent discovery, Evidence recovery and direct API routing
-        run: npx vitest run tests/site-agent.test.ts tests/agent-source-discovery.test.ts tests/agent-search.test.ts tests/agent-connection.test.ts tests/agent-runtime.test.ts --maxWorkers=1 --no-file-parallelism
+        run: npx vitest run tests/site-agent.test.ts tests/agent-native-setup.test.ts tests/agent-native-transport.test.ts tests/agent-source-discovery.test.ts tests/agent-search.test.ts tests/agent-connection.test.ts tests/agent-runtime.test.ts --maxWorkers=1 --no-file-parallelism
       - name: Cache Chrome for Testing
         uses: actions/cache@v5
         with:
@@ -172,6 +172,11 @@ jobs:
         env:
           LSEW_FROZEN_RELEASE_MANIFEST: release/frozen/release-manifest.json
         run: npm run agent:test:chrome-site ${{ runner.os == 'Linux' && '-- --idle' || '' }}
+      - name: Prove the Node companion in a disposable Chrome home
+        if: runner.os != 'Windows'
+        env:
+          LSEW_FROZEN_RELEASE_MANIFEST: release/frozen/release-manifest.json
+        run: npm run agent:test:companion
       - name: Retain failed Chrome and browser agent proof attempts
         if: always()
         uses: actions/upload-artifact@v6
@@ -257,6 +262,15 @@ jobs:
           LSEW_FIREFOX_PYTHON: python
           LSEW_FROZEN_RELEASE_MANIFEST: release/frozen/release-manifest.json
         run: npm run agent:test:firefox-site -- --official --idle
+      - name: Prove MCP with Firefox Native Messaging and the official client
+        if: runner.os == 'Linux' && matrix.firefox == 'latest'
+        env:
+          LSEW_FIREFOX_BINARY: ${{ steps.firefox.outputs.firefox-path }}
+          LSEW_FIREFOX_PYTHON: python
+          LSEW_FROZEN_RELEASE_MANIFEST: release/frozen/release-manifest.json
+        run: |
+          npm run build:agent
+          npm run agent:test:firefox-site -- --companion --official
       - name: Build offline native-consent test configuration
         env:
           VITE_LSEW_GA_MEASUREMENT_ID: G-TEST123

@@ -1,31 +1,30 @@
 ---
 name: lightstreamer-workbench
-description: Connect to Lightstreamer Workbench on a toolbar-authorized Chrome tab or in Firefox, investigate captured Lightstreamer data, discover Subscriptions, reproduce Item Updates locally, and verify the application's response.
+description: Use Lightstreamer Workbench MCP on a toolbar-authorized website or connect to a shared DevTools panel, investigate captured Lightstreamer data, discover Subscriptions, reproduce Item Updates locally, and verify the application's response.
 ---
 
 # Lightstreamer Workbench
 
 Use Workbench's tools to inspect captured Lightstreamer Evidence, reproduce
 Item Updates locally and prepare reviewed Client Messages. Read the
-[connection procedure](references/connection.md) before making calls. Use
-the agent's existing browser access. Never authorize a site or approve a
-Client Message for the user. Ordinary page controls cannot discover the tools.
+[connection procedure](references/connection.md) before making calls.
+Never authorize a site or approve a Client Message for the user.
 
 ## Connect and identify
 
-- For a toolbar-authorized Chrome website, use the [isolated tab connection](references/connection.md#chrome-application-tab)
-  with a verified Workbench extension ID. A privileged debugger can also
-  access the extension background in Chrome or desktop Firefox. Call
-  `list_authorized_tabs` and `start_session` with the exact tab ID and origin.
-  Leave DevTools closed.
-- For an existing investigation shared through **Use browser agent**, target
-  the Workbench DevTools frame and use `list_panel_sessions`. This history
-  is separate from website sessions.
+Use the configured Workbench MCP server for the user's browser. Leave
+DevTools closed. Call `list_authorized_tabs`. Match the exact tab ID and
+origin before passing them to `start_session`. Resolve ambiguity with the
+user. A website grant cannot identify a particular agent.
 
-Use `get_status` with the returned `panelSessionId`. Match the exact browser
-and inspected tab. Resolve ambiguity before acting. Check the live
-`get_status.capabilities`. Use browser automation separately to observe the
-application's DOM, screenshots, console and network behavior.
+Use `get_status` with the returned `panelSessionId`. Verify the inspected
+page and check the live `capabilities`. Keep this session for the investigation.
+Call `stop_session` for a session you started when its history is no longer needed.
+Leave pre-existing sessions alone.
+
+For a requested direct browser connection or an investigation explicitly
+shared through **Use browser agent**, see [advanced access](references/direct-browser.md).
+A shared panel has separate history. The companion cannot access that panel.
 
 Reuse the verified session and Scope during a stable investigation. Recheck
 after navigation, reconnect, access changes or a stale target. For a known
@@ -35,7 +34,7 @@ and ancestors. Resolve ambiguity with the direct `parentScopeId`. Browse
 Keep `panelSessionId` for subsequent calls and the current `pageEpoch` for
 preparation calls. `get_status.inspectedPage` supplies `chromeTabId` for Chrome,
 or `browser:"firefox"` and `browserTabId` for Firefox, plus a URL without
-query/hash; correlate these with the separate browser connection.
+query/hash. If an independent browser tool is authorized, match the same tab.
 
 ## Investigate
 
@@ -119,7 +118,8 @@ receipt; a Scenario control receipt does not mean the Run finished.
 `TIMED_OUT` and `OPERATION_UNKNOWN` do not prove non-delivery. See
 [investigation.md](references/investigation.md) for receipt recovery.
 
-After delivery settles, observe the same application tab with browser tools.
+After delivery settles, use an independently authorized browser tool to observe
+the same application tab if available. MCP alone does not observe the page DOM.
 Check a concrete expected change, such as a row appearing or a displayed value
 changing. Live Server Updates can interleave; temporal proximity alone does not
 prove that an unrelated request or later Server Update was caused by Injection.
