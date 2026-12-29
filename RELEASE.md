@@ -284,6 +284,9 @@ the **Extension verification result** check when migrating the workflow.
 On a manual run, enter the full approved `expected_source` commit. Publication
 requires `main`, that exact checked-out `GITHUB_SHA`, all release gates and
 explicit `publish_chrome` or `publish_firefox` intent for each selected store.
+If Apple Silicon runners are unavailable, choose `intel_macos` at dispatch
+to run the same Chrome and Firefox checks on GitHub's macOS 26 Intel image.
+The default remains `macos-latest`. A retry keeps the original runner choice.
 Versions must match `package.json` and `public/manifest.json`. Bump both before
 a new store release. A matching remote version alone cannot prove which bytes
 were submitted. Review

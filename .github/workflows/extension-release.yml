@@ -10,6 +10,10 @@ on:
         description: Full approved source commit; must equal this main dispatch SHA
         type: string
         required: true
+      intel_macos:
+        description: Run both macOS browser checks on Intel when Apple Silicon capacity is limited
+        type: boolean
+        default: false
       publish_chrome:
         description: Submit the frozen Chrome package for public review
         type: boolean
@@ -140,7 +144,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os:
+          - windows-latest
+          - ${{ inputs.intel_macos && 'macos-26-intel' || 'macos-latest' }}
+          - ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v6
@@ -162,7 +169,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .cache/lsew-browsers
-          key: chrome-for-testing-agent-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: chrome-for-testing-agent-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npm run fixture:browser:install
       - name: Prove the direct panel API in the frozen Chrome extension
         env:
@@ -198,7 +205,8 @@ jobs:
       matrix:
         include:
           - {os: windows-latest, firefox: latest}
-          - {os: macos-latest, firefox: latest}
+          - os: ${{ inputs.intel_macos && 'macos-26-intel' || 'macos-latest' }}
+            firefox: latest
           - {os: ubuntu-latest, firefox: latest}
           - {os: ubuntu-latest, firefox: '140.0'}
           - {os: ubuntu-latest, firefox: '140.17.0esr'}

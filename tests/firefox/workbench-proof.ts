@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { resolve, basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
@@ -17,6 +18,10 @@ await mkdir(artifacts, { recursive: true });
 const python = process.env.LSEW_FIREFOX_PYTHON ?? resolve(root, ".cache/firefox-tools", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const binary = process.env.LSEW_FIREFOX_BINARY ?? (process.platform === "darwin" ? "/Applications/Firefox.app/Contents/MacOS/firefox" : process.platform === "win32" ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "/usr/bin/firefox");
 const home = await mkdtemp(resolve(tmpdir(), "lsew-firefox-panel-"));
+// Own the host directory before macOS creates protected home folders for Firefox.
+if (process.platform === "darwin") {
+  await mkdir(resolve(home, "Library/Application Support/Mozilla"), { recursive: true, mode: 0o700 });
+}
 const driver = spawn(python, [resolve(root, "scripts/firefox-driver.py"), "--binary", binary, "--dist", resolve(root, process.env.LSEW_FIREFOX_DIST ?? "dist-firefox"),
   "--artifacts", artifacts, ...(process.env.LSEW_FIREFOX_HEADED === "1" ? ["--headed"] : [])], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...testHome(home) } });
 let sequence = 0;
@@ -383,8 +388,10 @@ try {
     capture: extensionOnly ? "deterministic content bridge fixture" : "official Lightstreamer listener", storage: "IndexedDB",
     ...(process.env.LSEW_FIREFOX_CONSENT_PROOF !== "1" ? {agent: "website-and-read-only-panel"} : {}), ...(frozenAnalytics?{frozenAnalytics}:{}), origin: panel.origin }, null, 2) + "\n");
 } finally {
-  await command("quit").catch(() => undefined);
+  if (driver.exitCode === null && !driver.signalCode) await command("quit").catch(() => undefined);
   driver.stdin.end();
   fixtureServer?.close();
+  // The driver acknowledges quit before Firefox finishes using its temporary home.
+  if (driver.exitCode === null && !driver.signalCode) await once(driver, "exit");
   await rm(home, { recursive: true, force: true, maxRetries: 5 });
 }
