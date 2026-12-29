@@ -13,8 +13,9 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepareFirefoxTestInput } from "../../scripts/browser-test-input.mjs";
+import { firefoxToolbar } from "./toolbar.mjs";
 import { proveOfficialClient } from "../support/site-agent-fixture.mjs";
-import { testHome, testMcpClient } from "../support/native-mcp.mjs";
+import { testHome, testMcpClient, verifyTestDoctor } from "../support/native-mcp.mjs";
 
 const companion = process.argv.includes("--companion");
 if (companion) assert.ok(["darwin", "linux"].includes(process.platform), "This proof never edits the Windows registry.");
@@ -50,53 +51,9 @@ async function command(command, args = {}) {
 const evaluate = (target, expression) => command("evaluate", {target, expression});
 const background = expression => evaluate("background", expression);
 const page = expression => evaluate("page", expression);
-const popup = expression => evaluate("popup", expression);
-const extension = expression => command("chrome", {expression: `
-  const owner = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs")
-    .ExtensionParent.GlobalManager.getExtension("lightstreamer-workbench@imom39a");
-  const views = [...owner.views];
-  return (${expression});
-`});
-const views = () => extension("views.map(({viewType}) => viewType)");
 const tabs = () => background("browser.tabs.query({}).then(tabs => tabs.map(({id, active}) => ({id, active})))");
 
-async function wait(check, label) {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const result = await check();
-    if (result) return result;
-    await delay(100);
-  }
-  throw new Error(`Timed out waiting for ${label}.`);
-}
-
-async function openPopup(origin) {
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await command("mouse", {target: "toolbar", type, x: 0, y: 0});
-  }
-  await wait(() => extension("views.find(view => view.viewType === 'popup')?.xulBrowser.closest('panel')?.state === 'open'"), "the Firefox toolbar popup");
-  await wait(() => popup(`document.querySelector("#origin")?.textContent === ${JSON.stringify(origin)}`), "the current origin in the toolbar");
-  assert.equal(await popup("location.pathname"), "/extension/toolbar/index.html");
-}
-
-async function closePopup() {
-  if (!(await views()).includes("popup")) return;
-  await command("key", {key: "ESCAPE"});
-  await wait(async () => !(await views()).includes("popup"), "the toolbar to close");
-}
-
-async function press(label) {
-  // Headless popup widgets sit outside the pointer viewport. Use a trusted
-  // keyboard action on the actual, visible button, without writing grants.
-  await extension("views.find(view => view.viewType === 'popup').xulBrowser.focus()");
-  await wait(() => popup(`(() => {
-    const b = [...document.querySelectorAll("button")].find(button =>
-      button.textContent.trim() === ${JSON.stringify(label)} && !button.disabled && button.getClientRects().length);
-    if (!b) return false;
-    b.focus();
-    return document.hasFocus() && document.activeElement === b;
-  })()`), label);
-  await command("key", {key: "ENTER"});
-}
+const { popup, views, extension, wait, openPopup, closePopup, press } = firefoxToolbar(command);
 
 async function tool(name, args = {}, denied = false) {
   const reply = mcp ? await mcp.callTool({name, arguments: args})
@@ -192,6 +149,10 @@ try {
   await wait(async () => (await authorized()).length, "explicit website authorization");
   await closePopup();
   assert.deepEqual((await authorized()).map(({tabId, origin}) => ({tabId, origin})), [target]);
+  if (mcp) {
+    verifyTestDoctor(home, "firefox");
+    assert.deepEqual(await sessions(), []);
+  }
   await tool("start_session", wrong, true);
   assert.deepEqual(await sessions(), []);
   const panelSessionId = await start();
@@ -247,6 +208,8 @@ try {
   const fresh = await tool("query_evidence", {panelSessionId: stopped, within: "page", text: "first-live-value"});
   assert.equal(fresh.totals.matching, 0);
   await openPopup(url.origin);
+  assert.equal(await popup('document.querySelector("#history-access").hidden'), true,
+    "The toolbar cannot offer panel sharing while DevTools is closed.");
   await press("Stop session");
   await press("Confirm stop");
   await ended(stopped);

@@ -48,6 +48,7 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
       const sameBoundary = (point: EvidenceReadPoint) => JSON.stringify([point.interval, point.committedEvidenceBoundary]) === JSON.stringify([readPoint.interval, readPoint.committedEvidenceBoundary]);
       const perRead = Math.max(4096, Math.floor((budget - 2048) / operations.length));
       const createdCursors: string[] = [];
+      const createdSnapshots: string[] = [];
       const results: { id: string; kind: string; status: string; result?: unknown; error?: unknown }[] = [];
       try {
         for (const operation of operations) {
@@ -59,10 +60,12 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
           const options: AgentArguments = { ...operation.args, panelSessionId, maxBytes: perRead,
             ...(operation.kind.startsWith("command-") ? { pageEpoch: epoch } : { at: readPoint, workBudget: { ...workBudget, deadlineMs: Math.max(1, Math.floor(deadlineMs)) } }) };
           try {
-            const result = await dispatch(name, options, signal) as { readPoint?: EvidenceReadPoint; nextCursor?: unknown };
+            const result = await dispatch(name, options, signal) as { readPoint?: EvidenceReadPoint; nextCursor?: unknown; snapshotId?: string };
+            if (result.snapshotId) createdSnapshots.push(result.snapshotId);
             checkPage();
             if (typeof result.nextCursor === "string") createdCursors.push(result.nextCursor);
             if (!result.readPoint || !sameBoundary(result.readPoint)) {
+              if (result.snapshotId) state.commandSnapshots.delete(result.snapshotId);
               if (typeof result.nextCursor === "string" && result.nextCursor) { commandRowCursors.delete(result.nextCursor); cursors.delete(result.nextCursor); summaries.delete(result.nextCursor); }
               results.push({ id: operation.id, kind: operation.kind, status: "ALIGNMENT_UNAVAILABLE", error: { code: "READ_BOUNDARY_UNALIGNED", message: "The live projection does not represent this frozen Evidence boundary. Read it separately or start a fresh bundle." } });
             } else results.push({ id: operation.id, kind: operation.kind, status: "OK", result });
@@ -76,6 +79,7 @@ export function createEvidenceHandlers(context: AgentServiceContext): AgentToolH
         if (agentToolResultBytes(response) > budget) throw new Error("RESULT_BUDGET_EXCEEDED: The complete read bundle exceeds maxBytes. Use fewer operations/fields or a larger bounded budget.");
         return response;
       } catch (error) {
+        for (const id of createdSnapshots) state.commandSnapshots.delete(id);
         for (const cursor of createdCursors) { commandRowCursors.delete(cursor); cursors.delete(cursor); summaries.delete(cursor); }
         throw error;
       }

@@ -9,6 +9,18 @@ export function testHome(profile) {
   return { HOME: profile, CFFIXED_USER_HOME: profile, XDG_CONFIG_HOME: join(profile, ".config") };
 }
 
+export function verifyTestDoctor(profile, browser) {
+  const output = execFileSync(process.execPath, [resolve("agent/dist/cli.mjs"), "doctor", "--browser", browser],
+    { env: { ...process.env, ...testHome(profile) }, encoding: "utf8", timeout: 15000 });
+  const result = JSON.parse(output);
+  assert.equal(result.ok, true);
+  assert.equal(result.compatibility, "matched");
+  assert.equal(result.authorizedTabs, 1);
+  assert.equal(result.commandReadVersion, 2);
+  assert.ok(!output.includes("127.0.0.1"), "Diagnostics must not expose page origins.");
+  console.log("Companion doctor verified one authorized tab without starting a session.");
+}
+
 // Exercise the same standalone CLI, user setup and emitted stdio configuration
 // as a desktop MCP client. Never modify the operator's registry or profile.
 export async function testMcpClient(profile, extensionId, browser = "chrome") {

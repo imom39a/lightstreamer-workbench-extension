@@ -26,3 +26,13 @@ Checkpoints can verify delivery, committed Local Evidence, [COMMAND keys]({{site
 A failure, retired target or unknown delivery stops the Run. **Run again** can repeat effects. If the outcome is unknown, inspect the existing result and avoid repeating the Injection.
 
 See the [Scenario rules]({{github}}/blob/main/docs/adr/0012-run-local-injection-scenarios-as-immutable-single-target-plans.md) or [run tests with an agent]({{site}}docs/agent-access/).
+
+## Test a COMMAND row with an agent
+
+With Workbench 2.3.0 and companion 0.3.0, use an authorized [website session]({{site}}docs/agent-access/#check-the-connection). A shared panel is read-only.
+
+1. Find the exact item and key in [Local Effective COMMAND State]({{site}}docs/command-state/#search-across-subscriptions-with-an-agent).
+2. Ask the agent to prepare a patch. Use `ifMatches` to require an expected field value or `ifRow` to require the same row revision. Check the full Draft before authorizing delivery. If the row changed, inspect it again.
+3. After delivery, use `wait_for_operation` with the execution ID and an expected value. Set `stableForMs` to check whether that value held during the observation window. A later Server Update can replace it. Verify the page separately.
+
+If the outcome is uncertain, check the existing receipt and avoid repeating delivery. [See a worked example]({{github}}/blob/main/docs/agent-reads.md#prepare-a-command-update).

@@ -1,4 +1,5 @@
-import { AGENT_RESPONSE_CONTRACT, AGENT_TOOLS, isAgentToolName, validateAgentCall, type AgentArguments, type AgentPermission, type AgentToolArguments, type AgentToolName } from "../../agent/protocol";
+import type { ResolvedAgentToolArguments } from "../../agent/tool-arguments";
+import { AGENT_RESPONSE_CONTRACT, AGENT_TOOLS, isAgentToolName, validateAgentCall, type AgentArguments, type AgentPermission, type AgentToolName } from "../../agent/protocol";
 import type { EvidenceReadPoint } from "../../core/evidence-filter-contract";
 import type { AgentRuntime, AgentQueryInput } from "./agent-runtime";
 import { agentToolResultBytes } from "../../agent/tool-result";
@@ -23,6 +24,7 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
     scopeSearches: new BoundedMap(8),
     scopeCursors: new BoundedMap(128),
     commandRowCursors: new BoundedMap(128),
+    commandSnapshots: new BoundedMap(32),
     requests: new Map(),
     documentRequests: new Map(),
     serverRequests: new Map(),
@@ -52,7 +54,11 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
     // Cursor, focus and validation presentation do not mutate the execution plan.
     return JSON.stringify(definition ? { id: definition.id, revision: definition.revision, target: definition.target, speed: definition.speed, members: definition.members.map(member => member.kind === "step" ? { id: member.id, rawText: member.draft.rawText, target: member.draft.target, item: member.draft.item, delayMs: member.draft.relativeDelayMs } : member) } : null);
   };
-  const snapshot = () => ({ local: safeDraft(runtime.local()), scenario: safeScenario(runtime.scenario()) });
+  const snapshot = () => {
+    const baseline = state.prepared?.baseline;
+    return { local: safeDraft(runtime.local()), scenario: safeScenario(runtime.scenario()),
+      ...(baseline ? { rowBaseline: { intervalId: baseline.intervalId, sequence: baseline.sequence } } : {}) };
+  };
   function currentScenarioProgress() {
     const scenario = runtime.scenario();
     const run = scenario?.run;
@@ -101,7 +107,13 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
   function runTool<N extends AgentToolName>(name: N, input: AgentArguments, signal: AbortSignal | undefined): unknown {
     const handler: AgentToolHandler<N> | undefined = handlers[name];
     if (!handler) throw new Error("Tool is unavailable on this Panel Session.");
-    return handler(input as AgentToolArguments<N>, signal);
+    if (typeof input.subscription === "string" && typeof input.itemPosition === "number") {
+      if (!runtime.commandItemScope) throw new Error("UNSUPPORTED_CAPABILITY: Use a live scopeId and item instead.");
+      const { subscription, itemPosition, ...rest } = input;
+      const scopeId = runtime.commandItemScope(subscription, itemPosition, String(input.pageEpoch));
+      input = { ...rest, scopeId, item: { name: null, position: itemPosition } };
+    }
+    return handler(input as ResolvedAgentToolArguments<N>, signal);
   }
 
   async function call(name: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -149,7 +161,7 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
             if (requests.has(id) || serverRequests.has(id)) throw new Error("REQUEST_ID_CONFLICT: requestId already identifies an Injection, control or Server Injection.");
             if (documentRequests.size >= 128 || state.documentRequestBytes + bytes > 8 * 1024 * 1024) throw new Error("DOCUMENT_BUDGET_EXCEEDED: The Panel Session's bounded document receipt ledger is full. Existing receipts remain readable.");
             const promise = call(name, args, controller.signal);
-            const entry: DocumentRequestEntry = { signature, promise };
+            const entry: DocumentRequestEntry = { tool: name, signature, promise };
             documentRequests.set(id, entry); state.documentRequestBytes += bytes;
             result = await promise;
             entry.token = (result as { token?: string }).token;
@@ -163,12 +175,16 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
         // A result prepared immediately before cancellation must not leave a
         // continuation that was never published to its caller.
         const cursor = result && typeof result === "object" ? (result as { nextCursor?: unknown }).nextCursor : undefined;
+        if (name === "query_command_state") {
+          const id = (result as { snapshotId?: string } | undefined)?.snapshotId;
+          if (id) state.commandSnapshots.delete(id);
+        }
         if (name === "query_evidence") {
           const discoveries = (result as { discoveries?: Record<string, { nextCursor?: string }> } | undefined)?.discoveries;
           for (const facet of Object.values(discoveries ?? {})) if (facet.nextCursor) state.discoveryCursors.delete(facet.nextCursor);
         }
         if (typeof cursor === "string") {
-          cursors.delete(cursor); evidenceSearches.delete(cursor); summaries.delete(cursor);
+          cursors.delete(cursor); evidenceSearches.delete(cursor); summaries.delete(cursor); commandRowCursors.delete(cursor);
           const scopeCursor = scopeCursors.get(cursor);
           scopeCursors.delete(cursor);
           if (scopeCursor && ![...scopeCursors.values()].some(entry => entry.searchId === scopeCursor.searchId)) scopeSearches.delete(scopeCursor.searchId);
@@ -187,6 +203,9 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
         ? AGENT_RESPONSE_CONTRACT.maxBytes
         : Number(input.maxBytes ?? AGENT_RESPONSE_CONTRACT.defaultMaxBytes);
       if (agentToolResultBytes(result) <= budget) return result;
+      if (name === "query_command_state" && input.snapshot) {
+        state.commandSnapshots.delete((result as { snapshotId: string }).snapshotId);
+      }
       const compact = compactOversizedAgentResult(name, input, result, budget);
       if (compact && agentToolResultBytes(compact) <= budget) return compact;
       if (name === "get_scope") throw new Error("RESULT_BUDGET_EXCEEDED: Scope exceeds maxBytes. Retry get_scope with fieldLimit:1 or maxBytes up to 65536. Page names with schema.nextOffset/fieldOffset; inspect oversized details in Workbench.");
@@ -196,6 +215,6 @@ export function createAgentService(runtime: AgentRuntime, panelSessionId: string
         : "RESULT_BUDGET_EXCEEDED: Response exceeds the agent budget. Request a smaller page or inspect the exact object in Workbench.");
     },
     refreshOperations,
-    revoke() { state.grantGeneration++; runtime.revokeServerInjectionApproval?.(); cursors.clear(); evidenceSearches.clear(); summaries.clear(); state.discoveryCursors.clear(); scopeCursors.clear(); scopeSearches.clear(); commandRowCursors.clear(); state.scopeIndexCache = null; for (const read of inFlight) read.abort(); for (const wait of waits) wait.abort(); if (state.prepared?.kind === "scenario") runtime.control("pause"); }
+    revoke() { state.grantGeneration++; runtime.revokeServerInjectionApproval?.(); cursors.clear(); evidenceSearches.clear(); summaries.clear(); state.discoveryCursors.clear(); scopeCursors.clear(); scopeSearches.clear(); commandRowCursors.clear(); state.commandSnapshots.clear(); state.scopeIndexCache = null; for (const read of inFlight) read.abort(); for (const wait of waits) wait.abort(); if (state.prepared?.kind === "scenario") runtime.control("pause"); }
   };
 }

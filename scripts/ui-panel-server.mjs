@@ -63,7 +63,7 @@ import { observeWorkbenchAnalytics } from ${source("src/extension/analytics/obse
 import { getWorkbenchScenario, isWorkbenchScenarioId, withAgentNativeMode } from ${source("tests/support/workbench-scenarios.ts")};
 import { getPanelScenario } from ${source("tests/support/panel-scenarios.ts")};
 import { TOPOLOGY_OBSERVATION_VERSION, TOPOLOGY_SYNC_COMPLETE } from ${source("src/bridge/messages.ts")};
-import { agentConnectionFixture } from ${source("tests/support/agent-connection-fixture.ts")};
+import { agentStatusFixture } from ${source("tests/support/agent-connection-fixture.ts")};
 
 const params = new URLSearchParams(window.location.search);
 const scenarioId = params.get("scenario") ?? "live-selected";
@@ -265,8 +265,9 @@ const presentationRuntime = {
   reportVisibleFrame: runtime.reportVisibleFrame?.bind(runtime),
   reportPanelPerformanceEvent: runtime.reportPanelPerformanceEvent?.bind(runtime)
 };
-const agentConnection = agentConnectionFixture(params.get("agent"));
-reactRoot.render(createElement(WorkbenchPanel, { runtime: presentationRuntime, analytics, agentConnection }));
+const agentStatus = params.get("agent") === "unavailable" ? undefined : agentStatusFixture(params.get("agent"));
+window.__setAgentStatus = agentStatus?.setStatus;
+reactRoot.render(createElement(WorkbenchPanel, { runtime: presentationRuntime, analytics, agentStatus }));
 window.__analyticsEvents = () => analyticsEvents;
 window.addEventListener("pagehide", () => { analyticsObserver.dispose(); analytics.dispose(); }, { once: true });
 

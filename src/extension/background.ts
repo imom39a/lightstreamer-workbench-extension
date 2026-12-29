@@ -22,7 +22,7 @@ import { registerAnalyticsService } from "./analytics/background";
 import { registerSiteAgents } from "./site-agent";
 
 registerAnalyticsService();
-if (chrome.action) registerSiteAgents();
+const siteAgents = chrome.action ? registerSiteAgents() : undefined;
 
 type PanelRegistration = {
   tabId: number;
@@ -203,6 +203,7 @@ function registerPanel(
   registrations.set(panelSessionId, registration);
   panelPortsByTab.set(tabId, registrations);
   registrationByPort.set(port, registration);
+  siteAgents?.attachPanel(port, tabId);
   port.postMessage({
     type: PANEL_STATUS_MESSAGE,
     panelSessionId,

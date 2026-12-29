@@ -23,7 +23,8 @@ import {
   waitForNewLoadedDocument
 } from "./support/chrome-extension-cdp";
 import { CONTENT_BRIDGE_READY } from "../src/bridge/messages";
-import { click, enableBrowserAgent, verifyBrowserTools } from "./support/workbench-agent-proof";
+import { proveChromeAgent } from "./support/chrome-agent-toolbar";
+import { testHome } from "./support/native-mcp.mjs";
 import {
   formatTargets,
   type BrowserTarget,
@@ -73,7 +74,7 @@ async function runExtensionPanelSmoke(): Promise<void> {
     ];
     chrome = spawn(chromeExecutable, chromeArguments, {
       cwd: rootDir,
-      env: process.env,
+      env: { ...process.env, ...testHome(profileDir) },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true
     });
@@ -393,8 +394,8 @@ document.querySelector('[aria-label="Structural runtime scope"]') &&
     console.log(
       "Authentic panel disposal proof passed: the secondary real panel closed and its journal was cleaned up while the primary panel retained its session and accepted later Capture."
     );
-    await diagnostics.step("inspect retained Evidence directly in the panel without an extra tab");
-    await proveDirectPanelAgent(debugging.port, survivingPanel, pageCdp, fixtureUrl);
+    await diagnostics.step("share retained panel Evidence read-only from the toolbar and revoke it");
+    await proveChromeAgent(debugging, analyticsGuard.worker, survivingPanel, pageCdp, fixtureUrl);
 
     await diagnostics.step("verify the shipped Scope, Evidence and Context workspace");
     const proof = await evaluateByValue<{
@@ -474,25 +475,6 @@ document.querySelector('[aria-label="Structural runtime scope"]') &&
       retryDelay: 100
     });
   }
-}
-
-async function proveDirectPanelAgent(port: number, panel: CdpClient, page: CdpClient, fixtureUrl: string) {
-  const tabs = async () => (await listBrowserTargets(port)).filter(target => target.type === "page").map(target => target.id).sort();
-  const before = await tabs();
-  await enableBrowserAgent(panel, page);
-  await verifyBrowserTools(panel, fixtureUrl);
-  assert.deepEqual(await tabs(), before, "Direct access must not open a browser tab.");
-
-  await evaluateByValue(panel, "window.savedTools = window.lightstreamerWorkbench; true");
-  await click(panel, "button", "Turn agent access off");
-  await waitForCondition(panel, "!window.lightstreamerWorkbench", "revocation of the direct panel API");
-  assert.equal(await evaluateByValue(panel, "window.savedTools.callTool('list_panel_sessions').then(reply => reply.isError)"), true);
-  await click(panel, "button", "Use browser agent");
-  await waitForCondition(panel, "typeof window.lightstreamerWorkbench?.callTool === 'function'", "fresh access after re-enable");
-  assert.equal(await evaluateByValue(panel, "window.savedTools.callTool('list_panel_sessions').then(reply => reply.isError)"), true);
-  await click(panel, "button", "Turn agent access off");
-  await click(panel, "button", "Back to prior investigation");
-  console.log("Direct Chrome panel agent passed. Verified no extra tab, exact inspected page, retained Evidence and revocation.");
 }
 
 async function waitForAdditionalWorkbenchPanel(

@@ -35,6 +35,10 @@ describe("bounded current COMMAND row discovery", () => {
     expect(rendered).toMatchObject({ status: "ok", total: 4, rows: [{ presence: { state: "present" }, fields: [{ name: "value", value: "a" }] }, { fields: [{ name: "value", value: "c" }] }] });
     expect(readAgentCommandRows({ scopeId: "scope", pageEpoch: "changed", projection: "local-effective", item: input.item }, context)).toMatchObject({ status: "error", problem: { code: "TARGET_CHANGED" } });
     expect(snapshot).not.toHaveBeenCalled();
+    apply("ADD", '{"token":"hidden"}');
+    for (const keyContains of ["a", "hidden", "not present"]) {
+      expect(projections.readRows("observed-server", { ...input, limit: 1, keyContains })).toMatchObject({ status: "error", code: "CREDENTIAL_IDENTITY_UNAVAILABLE" });
+    }
     projections.clear();
     expect(projections.readRows("observed-server", input)).toMatchObject({ status: "ok", itemFound: false, total: 0, keys: [] });
   });

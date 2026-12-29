@@ -12,8 +12,8 @@ Read-contract version 2 shares Scope, typed `where` filters and stable `at` read
 points across records and summaries. `where` supports `kind`, `mode`, `key`,
 `operation`, `phase` and `provenance`: arrays are OR within one facet, AND across
 facets. For other canonical facets use advanced `filter.criteria` instead of
-`where`. Exact Item Update field names go in `fields` and `fieldPredicates`;
-nested JSON paths and undeclared properties are unsupported.
+`where`. Use exact declared field names in `fields` and `fieldPredicates`.
+For encoded JSON, check [nested selection and fallback](query-planning.md#command-and-json-queries).
 
 ### Known item example
 
@@ -203,27 +203,34 @@ still make a complete reconstruction unavailable; report that limitation.
 
 ## Reading a derived COMMAND key
 
-When advertised in capabilities, `query_command_state` reads one live COMMAND
+If supported, use a [known Subscription ID and item position](query-planning.md#command-and-json-queries)
+to skip Scope discovery for direct COMMAND reads. Otherwise `query_command_state` reads one live COMMAND
 Subscription or item Scope with an explicit `projection`, current `pageEpoch`,
 exact `item:{name,position}`, and opaque `key`. At least one item identity member
-must be non-null. Keys retain exact whitespace. Supply up to 32 exact field names
-in `fields`; a default read returns a bounded prefix.
+must be non-null. Keys retain exact whitespace. Supply up to 32 field names
+in `fields`. See [current rows](query-planning.md#search-current-rows) for
+nested scalar selection, cross-subscription lookup and before/after comparisons.
+A default read returns a bounded prefix.
 
 Inspect `presence.state` and `basis`; gaps, missing prior basis or evicted detail
 can make presence inconclusive. Field certainty distinguishes projected from
 last-observed values. Unavailable, redacted, ambiguous and output-budget states
-are not concrete values. The result's read point is the applied projection
+are not concrete values. The regular result's read point is the applied projection
 boundary, reusable with Evidence reads and waits. Retained provenance identities
 can be inspected with `get_evidence`. This result is derived Workbench state,
 not application or Lightstreamer Server state.
 
 ## Waiting for an operation receipt
 
-Use `wait_for_operation` with the exact existing `requestId` after a pending
-Local Injection receipt. The default wait is 10 seconds, with a maximum of
-20 seconds. `COMPLETE` means inspect the settled operation outcome;
-`TIMED_OUT` retains the current pending receipt. A `SCENARIO_CONTROL_RECEIPT`
-acknowledges a control only; use `get_scenario_trace` for Run progress.
+Use `wait_for_operation` with the execution `requestId` after a pending
+Local Injection receipt. Keep the preparation ID separate for document
+recovery. The default wait is 10 seconds, with a maximum of
+20 seconds. `COMPLETE` means inspect the settled operation outcome.
+`TIMED_OUT` retains the available receipt. If you requested
+[patch verification](local-injection.md#verify-and-recover), the receipt
+can already be complete while the observation window timed out.
+A `SCENARIO_CONTROL_RECEIPT` acknowledges a control only. Use
+`get_scenario_trace` for Run progress.
 `OPERATION_UNKNOWN` does not establish that delivery never occurred.
 
 Cancellation and revoked access stop receipt waits. Each agent connection has

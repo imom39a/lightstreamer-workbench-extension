@@ -1,8 +1,8 @@
 # Advanced direct browser access
 
-Use this reference for a requested direct browser connection or an
-explicitly shared DevTools investigation. For Workbench MCP, use the
-[companion connection](connection.md). Use only an existing authorized
+Use this reference only for a requested direct browser connection.
+For Workbench MCP or [shared panel history](connection.md#read-shared-panel-history),
+follow the [companion connection](connection.md). Use only an existing authorized
 browser connection. Never enable debugging, change website permissions
 or approve a Client Message. A debugger has capabilities independent
 of any Workbench grant.
@@ -71,27 +71,10 @@ the [website session procedure](connection.md#website-session-lifecycle).
 The Chrome tab sees only its own document. The extension background sees
 all authorized regular tabs in this profile.
 
-## Direct panel access
+## Read shared panel history
 
-If the user selected **Agent access → Use browser agent**, use the existing
-browser debugging connection to target the Workbench DevTools panel itself.
-Do not open another tab. Do not run tool calls on the application page.
-
-- In Chrome find the `iframe` target with the trusted extension origin and
-  exact path `/extension/panel/index.html` in the browser's target list
-  (CDP `/json/list`). Use its `webSocketDebuggerUrl` with `Runtime.evaluate`,
-  `awaitPromise: true` and `returnByValue: true`.
-- In Firefox use the Workbench extension's `devtools_panel` view at that
-  path. Check the profile-specific extension origin. The permanent ID is
-  `lightstreamer-workbench@imom39a`.
-
-In the panel, `globalThis.lightstreamerWorkbench.listTools()` returns the
-catalog. Await `globalThis.lightstreamerWorkbench.callTool(name, args)`
-with JSON arguments. Check `isError` and `structuredContent`. Each panel
-lists just its own session with `list_panel_sessions` in
-`structuredContent.items`. Verify the inspected tab with `get_status` before
-proceeding, especially with multiple panels. Check application effects in
-the inspected tab. When the debugger processes commands sequentially, start
-a concurrent Evidence wait and its authorized action in the same evaluation
-before awaiting either result. Turning access off or disposing the panel
-revokes the API.
+In Workbench 2.3.0, use the existing MCP companion or authorized
+extension background to [identify the read-only entry](connection.md#read-shared-panel-history).
+Never target a private DevTools panel frame, grant access or confirm sharing
+for the user. The Chrome application tab cannot list or use a shared panel.
+Workbench 2.2.0 lists only website sessions through these connections.

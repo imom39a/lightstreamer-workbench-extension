@@ -27,18 +27,21 @@ npm run test:firefox
 npm run fixture:stop
 ```
 
-The proof enables the private API in the shipped DevTools panel. It checks
-scoped discovery and read budgets, IndexedDB Evidence, duplicate Local Injection
-suppression, ordered Scenario Steps and Checkpoints, reviewed Server Injection,
-the application's DOM, revocation and JSON and HTML exports.
+The proof starts an independent website session and checks that the
+DevTools panel exposes no tool API. It exercises toolbar approval,
+separate histories, scoped discovery, read budgets, IndexedDB Evidence,
+duplicate Local Injection suppression, ordered Scenario Steps and
+Checkpoints, a reviewed Server Injection, the application's DOM,
+revocation and JSON and HTML exports.
 
 To test the toolbar with DevTools closed, run
 `npm run agent:test:firefox-site -- --official` while the fixture is running.
 Run one official-client proof at a time because they share server state.
 
 The installed extension checks use deterministic page messages through real content
-scripts without Docker. The panel starts with access Off. The toolbar proof
-checks exact-origin permissions, navigation and revocation. Adding `--idle`
+scripts without Docker. The header has no indicator without a grant. Verify read-only sharing
+through the toolbar, cancellation, fresh IDs and revocation. The toolbar proof
+checks exact-origin permissions and navigation. Adding `--idle`
 also exercises an active session and a dormant background.
 
 ```sh

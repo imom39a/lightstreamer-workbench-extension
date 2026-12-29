@@ -87,6 +87,7 @@ export type AgentCandidateMatrixResult = Omit<LocalInjectionCandidateMatrix, "me
 /** Narrow internal seam. Transport validation and grant enforcement live outside the runtime. */
 export interface AgentRuntime {
   status(): AgentRuntimeStatus;
+  commandItemScope?(subscription: string, itemPosition: number, pageEpoch: string): string;
   commandState?(input: AgentCommandStateInput): AgentCommandStateResult;
   commandRows?(input: AgentCommandRowsInput): AgentCommandRowsResult;
   scopes(offset: number, limit: number): AgentScopePage;

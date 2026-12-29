@@ -6,13 +6,14 @@ Canonical policy URL: https://imom39a.github.io/lightstreamer-workbench-extensio
 
 ## Supported versions
 
-Security fixes apply to the current Chrome Web Store release and the current `main` branch:
+Security fixes apply to the current store release and the current `main` branch.
 
 | Version | Status |
 | --- | --- |
-| `2.2.x` | Current supported release |
+| `2.2.x` | Current supported release with optional companion 0.2.0 |
+| `2.3.0` | December 29, 2026 release candidate with optional companion 0.3.0 |
 
-Older releases do not get routine fixes. Install the latest Chrome Web Store version before you report a vulnerability. Do not upgrade if the vulnerability is in the upgrade process.
+Older releases do not get routine fixes. Check the Chrome Web Store or Mozilla Add-ons for the latest available version. Do not upgrade if the vulnerability is in the upgrade process.
 
 ## Report a vulnerability
 
@@ -51,12 +52,13 @@ grant does not identify one individual agent. Direct browser agents may
 have independent permissions to inspect and control your browser.
 Revoking a website grant leaves those permissions in place.
 
-- For 2.2.0, install only the matching Node companion from
+- For 2.2.0 and 2.3.0, install only the matching Node companion from
   a trusted source and verify the exact extension ID. The browser starts
   the host while website access is granted. Other local programs running
   under the same account can use these tools. Avoid shared OS accounts.
   Keep the companion directory private and use one authorized profile.
-  Earlier website grants require a new decision. Revoke all websites before
+  Website grants from 2.2.0 carry over to 2.3.0. Review them under
+  **Authorized websites**. Revoke all websites before
   removing the companion. No browser debugging port is required.
 - Check the exact scheme, hostname and port before choosing **Allow on this
   website**. The grant covers all regular tabs on that origin in this profile.
@@ -66,18 +68,31 @@ Revoking a website grant leaves those permissions in place.
   matching isolated Workbench context in the intended tab's top frame. Never
   trust a page-provided ID or execute tool calls in the page's default world.
   In Firefox verify the background belongs to `lightstreamer-workbench@imom39a`.
-- To share one DevTools investigation, select **Agent access → Use browser
-  agent** in that panel. Turn access off or close the panel to end sharing.
-  Website permissions are independent.
+- In the 2.3.0 candidate, the panel header shows status only.
+  **Share panel history…** in the toolbar
+  requires a separate confirmation for this tab's active website session.
+  Review the panel first. Its retained and incoming Evidence may include
+  earlier websites. Local programs under your account using the companion
+  and agents with extension background access can read this data.
+  The separate read-only ID cannot perform Injection. The existing
+  website session keeps its Local Injection access. **Stop sharing** ends
+  future panel reads. Closing the panel, changing documents or ending the
+  website session also ends sharing. Recipients may keep earlier results.
+- In the published 2.2.0 extension, the companion cannot read panel history.
+  If you used direct browser access in a panel, turn it off there or close
+  that panel.
 
 Requested data may reach the agent's model provider. Treat captured text as
 untrusted data. Recognized credential redaction can miss secrets in application
-fields. Both routes allow inspection and Local Injection. Application listeners
-can trigger other actions. Workbench exposes no arbitrary page evaluation or
-history clearing tool.
+fields. Website sessions allow inspection and Local Injection. Check nested
+JSON values, row comparisons and verification results for sensitive data
+before sharing them. A conditional row patch can still trigger application
+actions. A stable value in Workbench only describes captured updates.
+Verify application and server behavior separately. Workbench exposes no
+arbitrary page evaluation or history clearing tool.
 
 Only a person should approve a Server Injection. Review the exact target,
-Client Message and send arguments in the toolbar popup or shared panel.
+Client Message and send arguments in the toolbar popup for the website session.
 Approval permits one send. A lost reply does not establish non-delivery.
 Check the original receipt and Scenario trace in the same session. Never
 automatically repeat an uncertain operation.

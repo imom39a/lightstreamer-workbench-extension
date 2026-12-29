@@ -119,7 +119,8 @@ export async function openSiteSession(target: SiteTarget, signal: AbortSignal, l
   let tools: BrowserTools | undefined;
   const connection = createAgentConnection(runtime, panelSessionId, {
     tabId,
-    channel: createBrowserAgentChannel(value => { tools = value; return () => { tools = undefined; }; }),
+    permission: "local",
+    channel: () => createBrowserAgentChannel(value => { tools = value; return () => { tools = undefined; }; }),
     async describe() {
       const doc = await probeSite(tabId, documentKey);
       if (!doc || doc.origin !== origin) { lost(); throw new Error("TARGET_CHANGED: The authorized document closed."); }

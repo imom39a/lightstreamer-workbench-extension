@@ -13,6 +13,26 @@ The GitHub repository is open source under Apache-2.0. The official Chrome Web S
 
 Permission, privacy, host-access, remote-communication, or data-retention changes require release-note coverage and maintainer sign-off before publication.
 
+## Version 2.3.0 with Node companion 0.3.0 — December 29, 2026
+
+This release adds live COMMAND searches across Subscriptions, nested JSON
+field selection, compact reads and temporary comparisons of selected fields.
+Agents can prepare guarded UPDATE patches from Local Effective COMMAND State
+and check whether a later Server Update replaced a local change. The npm
+package includes the [agent skill](.agents/skills/lightstreamer-workbench/SKILL.md),
+read guide and a read-only connection diagnostic. See [setup and upgrade
+instructions](docs/browser-agent.md). Live Edge support remains unverified.
+
+**Access and retention.** Browser permissions, website grants and analytics
+controls are unchanged. The panel header shows status. From the toolbar,
+a person can separately share retained and incoming panel Evidence read-only
+during a website session. This can include data from earlier websites.
+Programs running under the same account may access shared data, and agent
+results may reach a model provider. Selected fields for comparisons expire
+automatically. Each agent-prepared Client Message requires approval in the
+toolbar. See the [privacy disclosure](PRIVACY.md) and
+[panel verification](docs/agents/toolbar-panel-history-evidence.md).
+
 ## Version 2.2.0 with Node companion 0.2.0 — December 28, 2026
 
 **[Firefox 2.2.0 is public](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**

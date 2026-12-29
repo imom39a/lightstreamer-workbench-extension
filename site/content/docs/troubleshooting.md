@@ -6,11 +6,21 @@ Check the connection in order. The agent can list MCP tools before the browser c
 
 ### Setup fails or the agent has no tools
 
-1. Check that the extension is version **2.2.0** in `chrome://extensions` or Firefox `about:addons`.
+1. Check the extension version in `chrome://extensions`, `edge://extensions` or Firefox `about:addons`. Pair 2.3.0 with companion 0.3.0. If the store still offers 2.2.0, [keep companion 0.2.0]({{site}}docs/agent-access/#workbench-220).
 2. Run `node --version` in a terminal. Use Node.js 22.12.0 or later.
-3. Check the [setup command for your browser]({{site}}docs/agent-access/#set-up-once). If npm cannot find companion 0.2.0, run `npm config get registry`. Ask your administrator whether that registry offers the version.
+3. Check the [setup command for your browser]({{site}}docs/agent-access/#set-up-once). If npm cannot find your version, run `npm config get registry`. Ask your administrator whether that registry offers the version.
 4. For JSON clients, compare the saved settings with the printed entry. For an `npx` command, check that it runs `mcp` with the same package version and browser you used for setup. Replace obsolete entries.
 5. Reconnect the server. In Claude Code, Codex or Kiro CLI, check `/mcp`.
+
+### Check the browser connection
+
+Use [doctor]({{site}}docs/agent-access/#connection-diagnostics) with companion 0.3.0. Choose the browser you set up. For Chrome, run this command.
+
+```sh
+npx --yes lightstreamer-workbench-agent@0.3.0 doctor --browser chrome
+```
+
+Replace `chrome` with `firefox` or `edge` as needed. In Windows PowerShell use `npx.cmd`. Check `next` for the recommended action. A matched installation with zero authorized tabs still needs an open, allowed application tab. The check does not start Capture.
 
 ### The popup says Node companion unavailable
 

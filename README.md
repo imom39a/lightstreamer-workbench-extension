@@ -18,13 +18,15 @@ Capture is observational. Workbench does not create clients or subscribe for the
 
 ## Agent access
 
-With **Workbench 2.2.0** and Node.js 22.12.0 or later, [install the MCP companion from npm](docs/browser-agent.md#install-and-register-the-companion) once per browser. For the Chrome Web Store installation, run the following command.
+Check your installed version first. Use **Workbench 2.3.0 with MCP companion 0.3.0** when both are available. If your store still offers 2.2.0, keep companion 0.2.0 for website sessions until the update arrives.
+
+With Node.js 22.12.0 or later, [register the companion](docs/browser-agent.md#install-and-register-the-companion) once per browser. For Chrome Web Store version 2.3.0, run this command.
 
 ```sh
-npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome
+npx --yes lightstreamer-workbench-agent@0.3.0 setup --browser chrome
 ```
 
-For [unpacked Chrome](docs/browser-agent.md#chrome), [desktop Firefox](docs/browser-agent.md#desktop-firefox) or [Kiro on Windows with Edge](docs/agents/kiro-edge-verification.md), use the command for that browser. Edge is unverified. Use the printed configuration in your agent. Replace any old 0.1.8 entry.
+For [unpacked Chrome](docs/browser-agent.md#chrome), [desktop Firefox](docs/browser-agent.md#desktop-firefox) or [Kiro on Windows with Edge](docs/agents/kiro-edge-verification.md), use the command for that browser. Edge is unverified. Replace any older Workbench entry in your agent with the printed configuration and reconnect.
 
 [Claude Code](docs/browser-agent.md#claude-code) · [Codex](docs/browser-agent.md#codex) · [Kiro](docs/browser-agent.md#kiro) · [Cursor](docs/browser-agent.md#cursor) · [GitHub Copilot](docs/browser-agent.md#github-copilot-in-vs-code) · [Other MCP clients](docs/browser-agent.md#other-local-clients)
 
@@ -32,14 +34,21 @@ Workbench 2.1.0 cannot use the companion. After setup, click
 the Workbench icon on your application tab and choose **Allow on this website**.
 Ask your agent to start a session. DevTools can stay closed.
 
-Access starts off. Allow previously approved websites again after upgrading.
+[Workbench 2.3.0 agent workflows](docs/browser-agent.md#ask-about-current-rows) cover searching current rows, comparing selected fields, checking conditions before a patch and verifying whether changes hold.
+
+Access starts off. Allow websites again when upgrading from 2.1.0.
 **Stop session** keeps permission for the origin. **Revoke access** removes
 it and ends all its website sessions.
 
+In Workbench 2.3.0, with an active website session you can
+[share an open panel’s history](docs/browser-agent.md#share-panel-history)
+read-only from the toolbar. The panel only shows status. Workbench 2.2.0
+does not expose panel history through the companion.
+
 See [release notes](https://imom39a.github.io/lightstreamer-workbench-extension/releases/)
 for store builds, the [read contract](docs/agent-reads.md) for Evidence queries
-and [advanced browser access](docs/browser-agent-advanced.md) for sharing a
-separate DevTools investigation.
+and [advanced browser access](docs/browser-agent-advanced.md) for trusted
+browser debuggers.
 
 ## Data and safety
 
@@ -47,7 +56,7 @@ separate DevTools investigation.
 - Each website session and DevTools panel starts with its own empty, temporary Event History. Abnormal closure can leave residual data until cleanup.
 - Local Injection calls application listeners. It does not contact Lightstreamer Server, but listeners can trigger other actions.
 - Server Injection sends a real Client Message. Workbench does not automatically repeat an unknown result.
-- Agent access allows inspection and Local Injection. Local programs running as your user can use the companion for allowed sites. Requested Evidence can reach your model provider. Agent-prepared Server Injection requires a separate human approval of each exact Client Message.
+- Website sessions allow inspection and Local Injection. Local programs running as your user can use the companion for allowed sites. Requested Evidence can reach your model provider. Agent-prepared Server Injection requires a separate human approval of each exact Client Message.
 - Chrome configured builds enable usage analytics by default. Firefox also requires optional native consent, requested through a small permission window. Analytics excludes captured data. Turn it off under **More actions → Help & resources → Usage analytics**.
 
 Read [Privacy](https://imom39a.github.io/lightstreamer-workbench-extension/privacy/) before sharing data.

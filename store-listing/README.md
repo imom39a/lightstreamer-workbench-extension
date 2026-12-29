@@ -1,6 +1,9 @@
-# Chrome Web Store Listing Assets
+# Browser store listing assets
 
-This folder contains source-controlled Chrome Web Store release materials for Lightstreamer Workbench.
+The December 29, 2026 drafts cover Workbench 2.3.0 with optional npm companion 0.3.0.
+Use the [Chrome listing](LISTING.md), [Firefox listing](FIREFOX.md) and
+[Firefox submission notes](firefox-submission.json) with the matching packages.
+Check [the release record](../RELEASE.md) for publication status.
 
 ## Generated Assets
 
@@ -9,7 +12,7 @@ Screenshots, 1280x800 PNG:
 1. `screenshots/01-workspace-context.png`
 2. `screenshots/02-ordered-evidence-context.png`
 3. `screenshots/03-local-injection-editor.png`
-4. `screenshots/04-agent-access.png`
+4. `screenshots/04-agent-access.png` shows **Agent session active** in the panel header. Website controls and panel sharing are in the toolbar popup.
 5. `screenshots/05-server-injection.png`
 
 Promotional images:

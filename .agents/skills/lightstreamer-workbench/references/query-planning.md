@@ -5,6 +5,85 @@ Subscriptions or field meanings are unfamiliar. Workbench supplies Lightstreamer
 structure and Evidence; application code, an application guide, or the user
 supplies business meaning.
 
+## COMMAND and JSON queries
+
+For MCP these inputs require Workbench 2.3.0 and companion 0.3.0.
+Check live tool schemas. npm 0.2.0 lacks these inputs. Skip discovery when
+the target is already verified.
+
+**Known Subscription ID and item position.** Skip Scope discovery.
+For a known key call `query_command_state` directly.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","subscription":"subscription-19","itemPosition":4,"projection":"local-effective","key":"batch-7","fields":["payload"],"compact":true}
+```
+
+Verify the resolved target. Reuse the item `target.scopeId` for a patch
+in the same website session. On all three direct COMMAND reads, supply
+`subscription` and `itemPosition` instead of `scopeId` and `item`.
+`read_bundle` requires `scopeId` and `item`.
+
+**Ambiguous Subscription.** Use `search_scope`.
+
+```json
+{"panelSessionId":"<session>","kind":"subscription","text":"subscription-19"}
+```
+
+Require the exact `subscriptionId`, expected ancestry and a live Subscription.
+A prefix match can also return `subscription-190`. Reuse the Subscription
+`scopeId` with the known item in any of the three COMMAND reads.
+For a partial key, call `query_command_rows`.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","scopeId":"<subscription-scope>","projection":"local-effective","item":{"name":null,"position":4},"keyContains":"batch-","compact":true,"limit":3}
+```
+
+`keyContains` matches a literal, case-sensitive substring on this item before
+paging. Compare known keys with `query_command_keys` and `keys`. Only
+these three tools support
+`compact:true` for brief provenance, parsed JSON containers and a single
+`boundary` with `intervalId` and `sequence`. Omit it for an aligned `readPoint`.
+With npm 0.2.0, find the item by label and ancestry and use regular reads
+with exact keys or a bounded page of active rows.
+
+**Known nested scalar.** Get a count and one example with `query_evidence`.
+
+```json
+{"panelSessionId":"<session>","scopeId":"<scope>","fieldPredicates":[{"field":"payload","path":["id"],"op":"eq","value":"abc"}],"fields":["payload.id"],"limit":1}
+```
+
+Use 1–8 object keys under a declared encoded JSON field with `eq`, `in` or
+typed `range`. No array indexing. Dotted scalar selection also works in
+`search_evidence` and `get_evidence`. An exact declared field of the same
+name takes priority. Check value states and `totals.matching`.
+
+### Search current rows
+
+When `commandReadVersion` is `2` and the input schema supports it, use
+`query_command_rows` to answer current-value questions. If the item is
+known, use its locator. Otherwise this request searches active COMMAND
+items across Subscriptions in one session.
+
+```json
+{"panelSessionId":"<session>","within":"page","pageEpoch":"<epoch>","projection":"local-effective","fieldPredicates":[{"field":"payload","path":["status"],"op":"eq","value":"pending"}],"fields":["payload.id","payload.status"],"compact":true,"limit":3}
+```
+
+Read each `rows[].target`. Verify the exact Subscription, item and key
+before joining or acting. `keyContains` can replace or narrow predicates.
+For active rows use `eq`, `in`, `range`, `exists` or `value-state`. Use
+`changed` only on Evidence. Check `fieldEvaluation` and the projection
+boundary. Continue only with `panelSessionId` and `cursor`. Narrow to one
+item on work limits. A new revision requires a fresh search.
+
+For changes over time call `query_command_state` with `snapshot:true`
+and the necessary ordered fields. Repeat after the action using
+`compareTo:"<snapshotId>"` instead of `snapshot`. Inspect `comparison.status`,
+`changes`, `presence` and `inconclusiveFields`. Keep target, projection
+and fields identical. For multiple keys or Subscriptions use `read_bundle`
+with one `command-key` operation per target. Inspect alignment before
+comparing. Snapshots are temporary and expire after five minutes or
+earlier on eviction or loss of the session or retained boundary.
+
 ## Discover enough context
 
 Select the intended Panel Session and check its `get_status` capabilities,
@@ -103,11 +182,10 @@ user's actual threshold before calling the tool:
 }
 ```
 
-Fields and predicates do not accept nested JSON paths. When a relevant property
-is inside an encoded JSON field, narrow by verified Scope, key, model field or
-text first, then inspect that field in bounded matching examples. Report sample
-coverage instead of claiming a nested-property count that the engine cannot
-compute. Do not scan the whole history to emulate an unsupported query.
+With npm 0.2.0 or when JSON paths are unavailable, narrow by verified
+Scope, key, model field or text. Inspect the declared encoded field in a
+bounded sample. Report its coverage. Do not infer a count for the nested
+property or scan the whole history to emulate an unsupported query.
 
 For one example request `limit:1` and only the required `fields`. Its
 `totals.matching` also answers the same record count. Reuse returned

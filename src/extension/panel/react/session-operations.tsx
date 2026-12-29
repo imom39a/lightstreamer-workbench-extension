@@ -1,18 +1,13 @@
 import type { JSX, RefObject } from "react";
 import type { WorkbenchCommand, WorkbenchSnapshot } from "../workbench-runtime";
 import type { AnalyticsClient } from "../../analytics/client";
-import type { AgentConnection } from "../agent-connection";
 import { WORKBENCH_PUBLIC_RESOURCES } from "../public-resources";
 import { UsageAnalytics } from "./usage-analytics";
-import { AgentAccess } from "./agent-access";
 
 type Props = Readonly<{
   snapshot: WorkbenchSnapshot;
   shown: number;
   analytics: AnalyticsClient;
-  agentConnection?: AgentConnection;
-  agentAccessDetails: RefObject<HTMLDetailsElement | null>;
-  agentAccessControl: RefObject<HTMLButtonElement | null>;
   scopedCopyTrigger: RefObject<HTMLButtonElement | null>;
   exportTrigger: RefObject<HTMLButtonElement | null>;
   onCommand(command: WorkbenchCommand): void;
@@ -22,7 +17,7 @@ type Props = Readonly<{
 
 /** Session actions; History ownership and operation focus remain in the panel. */
 export function SessionOperations({
-  snapshot, shown, analytics, agentConnection, agentAccessDetails, agentAccessControl,
+  snapshot, shown, analytics,
   scopedCopyTrigger, exportTrigger, onCommand, onCopy, onExport
 }: Props): JSX.Element {
   const historyStatus = snapshot.retention.historyStatus;
@@ -34,7 +29,6 @@ export function SessionOperations({
       </div>
       <p>Copy redacts Client Message bodies and outcomes. Export excludes credentials.</p>
     </section>
-    <AgentAccess connection={agentConnection} detailsRef={agentAccessDetails} controlRef={agentAccessControl} />
     <details className="workbench-context-disclosure workbench-react__operations-details"><summary>History and privacy details</summary>
       <p>{historyStatus.captured.toLocaleString()} captured · {historyStatus.retained.toLocaleString()} retained · {shown.toLocaleString()} shown. Capacity {historyStatus.capacity.state.replaceAll("_", " ")} ({historyStatus.capacity.tier}).</p>
       <p>Copy covers retained Evidence in the current Scope and Filter. Copy and Export read an immutable latched boundary; later accepted Evidence is excluded.</p>

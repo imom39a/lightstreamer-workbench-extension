@@ -5,6 +5,7 @@ import { validateAgentCall } from "../agent/protocol";
 import { agentToolFailure, agentToolResult } from "../agent/tool-result";
 import { SITE_TOOL_CALL, SITE_TOOL_LIST } from "../bridge/site-agent";
 import { copyArguments } from "../bridge/tool-arguments";
+import { createPanelHistory } from "./panel-history";
 import { nativeAgent } from "./native-agent";
 import { browserDiscovery } from "./panel/browser-agent-tools";
 import type { SiteControlsRequest, SiteControlsStatus } from "./site-controls";
@@ -47,12 +48,17 @@ export function registerSiteAgents() {
   const allowed = new Set<string>();
   const revoking = new Set<string>();
   const canStart = (origin: string) => allowed.has(origin) && !revoking.has(origin);
+  const history = createPanelHistory(canStart, tabId => {
+    const owner = owners.get(tabId);
+    return owner?.session ? { target: owner.target, sessionId: owner.session.panelSessionId } : undefined;
+  });
   const companion = nativeAgent(callTool);
   const initialized = chrome.storage.local.get([STORAGE_KEY, LEGACY_KEY]).then(record => {
     if (LEGACY_KEY in record) void chrome.storage.local.remove(LEGACY_KEY).catch(() => {});
     const origins: unknown = record[STORAGE_KEY];
     if (Array.isArray(origins)) for (const origin of origins) if (typeof origin === "string") allowed.add(origin);
     companion.sync(allowed.size > 0);
+    history.refreshOthers();
   });
   // Wake the worker on profile startup even before a tab or popup sends
   // its first message. Existing grants reconnect the host without Capture.
@@ -75,6 +81,8 @@ export function registerSiteAgents() {
   async function stop(tabId: number, expected = owners.get(tabId)) {
     if (!expected || owners.get(tabId) !== expected) return;
     owners.delete(tabId);
+    history.update(tabId, expected.target);
+    void history.refresh(tabId);
     expected.controller.abort();
     badge(tabId, "");
     const session = expected.session ?? await expected.ready.catch(() => undefined);
@@ -102,6 +110,7 @@ export function registerSiteAgents() {
       const session = await owner.ready;
       if (owners.get(tabId) !== owner || !canStart(origin)) throw unavailable();
       owner.session = session;
+      history.update(tabId, target);
       badge(tabId, "ON");
       return summary(owner);
     } catch (error) {
@@ -125,7 +134,10 @@ export function registerSiteAgents() {
       const owner = owners.get(scope.tabId);
       return owner?.session && ownsDocument(owner, scope) ? [summary(owner)] : [];
     }
-    if (name !== "list_authorized_tabs") return [...owners.values()].filter(entry => entry.session).map(summary);
+    if (name !== "list_authorized_tabs") {
+      const sites = [...owners.values()].filter(entry => entry.session && canStart(entry.target.origin)).map(summary);
+      return name === "list_panel_sessions" ? [...sites, ...history.list()] : sites;
+    }
     const tabs = allowed.size ? await chrome.tabs.query({}) : [];
     const documents = await Promise.all(tabs.filter(tab => !tab.incognito && tab.id !== undefined).map(tab => probeSite(tab.id!)));
     return documents.flatMap(doc => doc && canStart(doc.origin) ? [{ tabId: doc.tabId, origin: doc.origin }] : []);
@@ -140,7 +152,9 @@ export function registerSiteAgents() {
       await initialized;
       if (signal?.aborted) throw new Error("QUERY_CANCELLED: Cancelled.");
       if (name === "list_authorized_tabs" || name === "list_sessions" || name === "list_panel_sessions") {
-        return agentToolResult(globalListResult(name, await discover(name, args, scope), args));
+        const version = name === "list_authorized_tabs" && (args.offset !== undefined || args.limit !== undefined)
+          ? chrome.runtime.getManifest().version : undefined;
+        return agentToolResult(globalListResult(name, await discover(name, args, scope), args, version));
       }
       if (name === "start_session") {
         if (scope && (args.tabId !== scope.tabId || args.origin !== scope.origin)) throw unavailable();
@@ -150,6 +164,7 @@ export function registerSiteAgents() {
       }
       if (scope) await verifyDocument(scope);
       const owner = scope ? owners.get(scope.tabId) : ownerOf(args.panelSessionId);
+      if (!scope && !owner) return await history.call(name, args, signal);
       if (!owner?.session || owner.session.panelSessionId !== args.panelSessionId ||
           (scope && !ownsDocument(owner, scope))) throw unavailable();
       if (name === "stop_session") {
@@ -181,6 +196,7 @@ export function registerSiteAgents() {
       // Block starts before awaiting any message or storage operation. Keep a
       // failed deletion visible so the user can retry it before a restart.
       revoking.add(origin);
+      history.refreshOthers();
       const closing = [...owners.values()].filter(entry => entry.target.origin === origin).map(entry => stop(entry.target.tabId, entry));
       await chrome.storage.local.set({ [STORAGE_KEY]: [...allowed].filter(site => site !== origin) });
       allowed.delete(origin);
@@ -200,23 +216,42 @@ export function registerSiteAgents() {
         await chrome.storage.local.set({ [STORAGE_KEY]: [...new Set([...allowed, origin])] });
         allowed.add(origin);
         companion.sync(true);
+        history.refreshOthers(tabId);
       } else {
         const owner = ownerOf(request.panelSessionId);
         if (!owner?.session || owner.target.tabId !== tabId || owner.target.documentKey !== current.documentKey) throw unavailable();
         if (action === "stop") await stop(tabId, owner);
-        else await owner.session.decide(request);
+        else if (action === "share-history") history.decide(request, current);
+        else if (action === "approve" || action === "discard") await owner.session.decide(request);
+        else throw unavailable();
       }
     }
     const owner = owners.get(tabId);
     const session = owner && owner.target.documentKey === current?.documentKey ? owner.session : undefined;
+    const share = current ? history.update(tabId, current) : undefined;
     return { origin: current?.origin ?? null, authorized: !!current && allowed.has(current.origin),
+      ...(share ? { history: share } : {}),
       ...(revoking.size ? { error: "Could not save revocation. Access is blocked until restart. Retry revocation for " + [...revoking].join(", ") + "." } : {}),
       companion: companion.status(), sessionId: session?.panelSessionId, sites: [...allowed].sort(), review: session?.review() };
   }
 
+  let writes = Promise.resolve();
+  async function scheduleControl(request: SiteControlsRequest) {
+    // Stop sharing immediately, even if a previous popup poll is stalled.
+    // The stored session and offer identify the exact grant to remove.
+    if (request.action === "unshare-history") {
+      const owner = owners.get(request.tabId);
+      if (!owner || owner.target.origin !== request.origin) throw unavailable();
+      history.decide(request, owner.target);
+      request = { type: request.type, action: "status", tabId: request.tabId };
+    }
+    const work = writes.then(() => controls(request));
+    writes = work.then(() => {}, () => {});
+    return work;
+  }
+
   // The browser agent has no control for granting access or approving a send.
   // Only a message from the packaged toolbar popup can change those decisions.
-  let writes = Promise.resolve();
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (request?.type === SITE_TOOL_CALL || request?.type === SITE_TOOL_LIST) {
       void tabRequest(request, sender).then(respond, () => {
@@ -226,19 +261,21 @@ export function registerSiteAgents() {
     }
     if (request?.type !== "lsew:site-controls" || sender.id !== chrome.runtime.id ||
         sender.url !== chrome.runtime.getURL("extension/toolbar/index.html") || sender.tab) return false;
-    const work = writes.then(() => controls(request));
-    writes = work.then(() => {}, () => {});
-    void work.then(respond, error => respond({ origin: null, authorized: false, sites: [],
+    void scheduleControl(request).then(respond, error => respond({ origin: null, authorized: false, sites: [],
       error: error instanceof Error ? error.message : "Unable to change website access." }));
     return true;
   });
   // The document port closes on pagehide or replacement. A tab's loading
   // status alone can also change during same-document navigation.
-  chrome.tabs.onRemoved.addListener(tabId => { void stop(tabId); });
+  chrome.tabs.onRemoved.addListener(tabId => { history.update(tabId, null); void stop(tabId); });
+  chrome.tabs.onUpdated?.addListener((tabId, change) => {
+    if (change.status || change.url) void history.refresh(tabId);
+  });
   Object.defineProperty(globalThis, "lightstreamerWorkbench", { configurable: true, value: Object.freeze({
     ...browserDiscovery,
     instructions: WEBSITE_INSTRUCTIONS,
     listTools,
     callTool: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => callTool(name, args, signal)
   }) });
+  return { attachPanel: history.attachPanel };
 }

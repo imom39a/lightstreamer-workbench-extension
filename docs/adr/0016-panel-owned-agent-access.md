@@ -1,5 +1,27 @@
 # ADR 0016: Keep agent access inside the owning Panel Session
 
+## Toolbar-only approval and read-only panel sharing — December 29, 2026
+
+The maintainer selected a status-only header and one place to manage
+agent permissions. This supersedes the panel setup and private panel API
+described below. Opening DevTools grants nothing. An authorized website
+session works independently with DevTools closed.
+
+A developer can share the existing investigation from the toolbar for one
+active website session in the same tab. Explicit confirmation covers
+retained and incoming Evidence, potentially from earlier origins. The
+companion and extension background can discover a separate read-only ID.
+The panel and website histories remain independent. This avoids exposing
+an existing investigation on every website grant or requiring another
+agent setup in DevTools. The tab's isolated content script stays scoped
+to its own website session.
+
+Stop sharing, closing the panel, replacing the document, losing the
+session or revoking website access invalidates the read ID. A subsequent
+share needs fresh approval. Agent Local Injection remains a website
+operation. Every agent-requested Client Message requires a separate,
+one-use toolbar approval for the exact target, body and options.
+
 ## Website sessions over Native Messaging — December 28, 2026
 
 The maintainer requested a companion for local MCP clients that cannot

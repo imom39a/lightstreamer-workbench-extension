@@ -30,6 +30,6 @@ Notification filters leave Evidence unchanged. **Dismiss** hides only the footer
 
 Open **More actions** to [copy or export data]({{site}}docs/export-and-privacy/#export-evidence), check history, clear retained Evidence or find Help.
 
-**Agent access** opens the [panel sharing controls]({{site}}docs/agent-access/#share-an-existing-panel) without granting access. The [Node companion]({{site}}docs/agent-access/) uses a separate website session.
+Manage [agent access]({{site}}docs/agent-access/) from the Workbench toolbar icon. Opening the panel keeps its history private. See [what the status in the header means]({{site}}docs/agent-access/#share-an-existing-panel).
 
 Next, [filter and read Evidence]({{site}}docs/evidence/).

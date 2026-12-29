@@ -25,7 +25,7 @@ For **Unknown**, open **Trace details** and investigate the existing request ID.
 
 ## Review an agent request
 
-Review the [agent's Draft]({{site}}docs/agent-access/#access-and-data) in the toolbar popup for a website session or in the shared DevTools panel. Check the exact target, body and options. Approval allows the agent to send once. Repeated execution requests with that ID retrieve the receipt.
+Review the [agent's Draft]({{site}}docs/agent-access/#access-and-data) in the Workbench toolbar popup on the target tab. Check the client, current Session, message body and options. Choose **Approve Client Message** or **Discard**. Approval allows the agent to send that exact message once. Repeated execution requests with that ID retrieve the receipt.
 
 ## Application Message Recipes
 

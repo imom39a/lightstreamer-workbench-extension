@@ -20,9 +20,9 @@ Workbench sees the inspected page's URL and any location values the app supplies
 
 ## Agent access
 
-Access starts off. Workbench 2.2.0 uses Native Messaging to connect the Node companion. **Local programs running as your user** can request Workbench tools for authorized websites. Agents may retain results or send them to their model provider.
+Access starts off. Workbench uses Native Messaging to connect the Node companion. **Local programs running as your user** can request Workbench tools for authorized websites. Agents may retain results or send them to their model provider.
 
-**Stop session** keeps the grant. **Revoke access** removes it for every tab on that origin. Sharing a DevTools panel is separate. Review [what agents can access]({{site}}docs/agent-access/#access-and-data).
+**Stop session** keeps the grant. **Revoke access** removes it for every tab on that origin. Neither opening DevTools nor allowing a website shares your panel history. In Workbench 2.3.0, choosing **Share history** in the toolbar grants read-only access to retained and incoming panel Evidence, including earlier websites. **Stop sharing** ends that access. Review [what agents can access]({{site}}docs/agent-access/#access-and-data).
 
 ## Temporary storage
 

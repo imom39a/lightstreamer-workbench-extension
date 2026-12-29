@@ -1,31 +1,17 @@
 import { AGENT_PROTOCOL_VERSION, AGENT_RESPONSE_CONTRACT, isReservedAgentCall } from "../../agent/protocol";
-import { agentToolResultBytes } from "../../agent/tool-result";
+import { agentToolResultBytes, isAgentPreconditionFailure } from "../../agent/tool-result";
+import { isPanelHistoryRead } from "../../bridge/panel-history";
 import type { BrowserChannel } from "../../agent/browser-channel";
 import { createAgentService } from "./agent-service";
 import type { WorkbenchRuntime } from "./workbench-runtime";
 import { isFirefoxExtension } from "../firefox-data-consent";
 
-export const AGENT_ACCESS_STATES = {
-  off: { enabled: false, permission: "off", status: "off", detail: "Agent access is off for this Panel Session." },
-  connecting: { enabled: true, permission: "off", status: "connecting", detail: "Enabling browser access in this panel…" },
-  connected: { enabled: true, permission: "local", status: "connected", detail: "Agent access is on in this DevTools panel." },
-  error: { enabled: false, permission: "off", status: "error", detail: "Browser access is unavailable. Check the panel and try again." },
-  unavailable: { enabled: false, permission: "off", status: "off", detail: "Available in the installed DevTools panel only." }
-} as const;
-
-export type AgentConnectionState = typeof AGENT_ACCESS_STATES[keyof typeof AGENT_ACCESS_STATES];
-export interface AgentConnection {
-  getSnapshot(): AgentConnectionState;
-  subscribe(listener: () => void): () => void;
-  useBrowserAgent(): void;
-  disconnect(): void;
-  dispose(): void;
-}
-export const UNAVAILABLE_AGENT_CONNECTION: AgentConnection = {
-  getSnapshot: () => AGENT_ACCESS_STATES.unavailable,
-  subscribe: () => () => {},
-  useBrowserAgent() {}, disconnect() {}, dispose() {}
+type AgentConnectionState = {
+  enabled: boolean;
+  permission: "off" | "read" | "local";
+  status: "off" | "connecting" | "connected" | "error";
 };
+const off = { enabled: false, permission: "off", status: "off" } as const;
 
 // Slow or uncooperative providers retain their admission until actual settlement,
 // even after cancellation/reconnection. Ordinary reads keep their normal limits;
@@ -37,25 +23,25 @@ const RESERVED_CAPACITY = 8;
 const AGENT_RESERVED_CAPACITY = 2;
 const immediateReads = new Set(["get_status", "query_command_state", "get_operation"]);
 
-/** A toolbar-authorized session supplies its own trusted tab and in-memory transport. */
-export interface SiteAgentTarget {
+/** Both transports are private. Only the website runtime can mutate. */
+interface AgentTarget {
+  permission: "read" | "local";
   tabId: number;
-  describe(): Promise<InspectedPageIdentity>;
-  channel: BrowserChannel;
+  describe?(): Promise<InspectedPageIdentity>;
+  channel(): BrowserChannel;
 }
 
-export function createAgentConnection(runtime: WorkbenchRuntime, panelSessionId: string, site?: SiteAgentTarget): AgentConnection {
-  let state: AgentConnectionState = AGENT_ACCESS_STATES.off;
+export function createAgentConnection(runtime: WorkbenchRuntime, panelSessionId: string, target: AgentTarget) {
+  let state: AgentConnectionState = off;
   let channel: BrowserChannel | null = null;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
   let disposed = false;
   const pendingReads = new Map<string, AbortController>();
   const outstanding = new Set<{ owner: string; immediate: boolean; reserved: boolean }>();
-  const listeners = new Set<() => void>();
   const service = runtime.agent ? createAgentService(runtime.agent, panelSessionId, () => state.permission) : null;
   const unsubscribe = runtime.subscribe(() => service?.refreshOperations());
-  function publish(next: AgentConnectionState) { state = Object.freeze(next); listeners.forEach(listener => listener()); }
+  function publish(next: AgentConnectionState) { state = Object.freeze(next); }
   function release() {
     generation++; clearTimeout(deadline);
     for (const controller of pendingReads.values()) controller.abort();
@@ -65,21 +51,21 @@ export function createAgentConnection(runtime: WorkbenchRuntime, panelSessionId:
   }
   function disconnect() {
     release();
-    publish(AGENT_ACCESS_STATES.off);
+    publish(off);
   }
   function enableBrowserAccess() {
     if (disposed || state.enabled) return;
-    if (!service || typeof chrome === "undefined" || (!site && !chrome.devtools)) {
-      publish(AGENT_ACCESS_STATES.unavailable);
+    if (!service) {
+      publish({ ...off, status: "error" });
       return;
     }
     const epoch = ++generation;
     const fail = () => {
       if (epoch !== generation) return;
       release();
-      publish(AGENT_ACCESS_STATES.error);
+      publish({ ...off, status: "error" });
     };
-    publish(AGENT_ACCESS_STATES.connecting);
+    publish({ ...off, enabled: true, status: "connecting" });
     deadline = setTimeout(fail, 10000);
     const attach = (current: BrowserChannel) => {
       if (epoch !== generation) { current.close(); return; }
@@ -96,11 +82,15 @@ export function createAgentConnection(runtime: WorkbenchRuntime, panelSessionId:
         }
         if (value.type === "ready") {
           clearTimeout(deadline);
-          publish(AGENT_ACCESS_STATES.connected);
+          publish({ enabled: true, status: "connected", permission: target.permission });
           return;
         }
         if (state.status !== "connected" || typeof value.id !== "string" || typeof value.name !== "string") return;
         const requestId = value.id;
+        if (target.permission === "read" && !isPanelHistoryRead(value.name)) {
+          reply({ id: requestId, error: "ACCESS_REVOKED: Only panel history inspection is shared." });
+          return;
+        }
         const reserved = isReservedAgentCall(value.name, value.args);
         const immediate = !reserved && immediateReads.has(value.name);
         // The browser router supplies the connection identity independently of tool arguments.
@@ -122,40 +112,37 @@ export function createAgentConnection(runtime: WorkbenchRuntime, panelSessionId:
         outstanding.add(admitted);
         const response = service.call(value.name, value.args, { signal: controller.signal }).then(async result => {
           if (value.name !== "get_status") return result;
-          const inspectedPage = await (site ? site.describe() : describeInspectedPage(controller.signal));
+          const inspectedPage = await (target.describe ? target.describe() : describeInspectedPage(controller.signal));
           if ((result as { pageEpoch: string }).pageEpoch !== (runtime.agent!.status() as { pageEpoch: string }).pageEpoch) throw new Error("TARGET_CHANGED: The inspected page changed while resolving its identity. Query status again.");
-          return appendInspectedPageStatus(result as object, inspectedPage);
+          const status = result as { capabilities: string[] };
+          return appendInspectedPageStatus(target.permission === "read"
+            ? { ...status, capabilities: status.capabilities.filter(isPanelHistoryRead) }
+            : status, inspectedPage);
         });
         const callCurrent = () => !controller.signal.aborted && pendingReads.get(requestId) === controller;
-        void response.then(result => { if (callCurrent()) reply({ id: requestId, result }); }, error => { if (callCurrent()) reply({ id: requestId, error: error instanceof Error ? error.message : "Workbench operation failed." }); }).finally(() => {
+        void response.then(result => { if (callCurrent()) reply({ id: requestId, result }); }, error => {
+          if (!callCurrent()) return;
+          const failure = isAgentPreconditionFailure(error) ? error : error instanceof Error ? error.message : "Workbench operation failed.";
+          reply({ id: requestId, error: failure });
+        }).finally(() => {
           outstanding.delete(admitted);
           if (pendingReads.get(requestId) === controller) pendingReads.delete(requestId);
         });
       });
-      reply({ type: "hello", role: "panel", protocolVersion: AGENT_PROTOCOL_VERSION, panelSessionId, tabId: site?.tabId ?? chrome.devtools.inspectedWindow.tabId, permission: "local" });
+      reply({ type: "hello", role: "panel", protocolVersion: AGENT_PROTOCOL_VERSION, panelSessionId, tabId: target.tabId, permission: target.permission });
     };
-    if (site) {
-      try { attach(site.channel); } catch { fail(); }
-    } else {
-      void import("./browser-agent-channel").then(({ createBrowserAgentChannel }) => {
-        if (epoch === generation) attach(createBrowserAgentChannel());
-      }).catch(fail);
-    }
+    try { attach(target.channel()); } catch { fail(); }
   }
-  // A site connection is already authorized and explicitly started. A new
-  // DevTools panel waits for the operator to grant access for this session.
-  if (site) enableBrowserAccess();
+  enableBrowserAccess();
   return {
     getSnapshot: () => state,
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    useBrowserAgent: enableBrowserAccess,
+    connect: enableBrowserAccess,
     disconnect,
     dispose() {
       if (disposed) return;
       disposed = true;
       disconnect();
       unsubscribe();
-      listeners.clear();
     }
   };
 }

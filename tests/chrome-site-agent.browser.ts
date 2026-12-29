@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromeTestArguments } from "../scripts/chrome-test-policy.mjs";
 import { CHROME_ANALYTICS_TEST_ARGUMENTS, installChromeAnalyticsGuard } from "./support/browser-analytics-guard";
-import { CdpClient, click, delay, evaluateByValue, evaluateRequestByValue, findWorkbenchServiceWorkerTarget, listBrowserTargets,
+import { CdpClient, click, delay, evaluateByValue, findWorkbenchServiceWorkerTarget, listBrowserTargets,
   readExtensionManifest, resolveChromeExecutable, terminateChild, waitForCondition,
   waitForDebuggingPort, waitForNewLoadedDocument } from "./support/chrome-extension-cdp";
-import { selectWorkbenchContext, type WorkbenchContext } from "../.agents/skills/lightstreamer-workbench/references/chrome-context.mjs";
+import { isolatedWorkbench, until, withChromePopup } from "./support/chrome-agent-toolbar";
 import { proveOfficialClient } from "./support/site-agent-fixture.mjs";
-import { testHome, testMcpClient } from "./support/native-mcp.mjs";
+import { testHome, testMcpClient, verifyTestDoctor } from "./support/native-mcp.mjs";
 
 const companion = process.argv.includes("--companion");
 const official = process.argv.includes("--official");
@@ -33,41 +33,6 @@ async function loopback() {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   return new URL(`http://127.0.0.1:${address.port}/app?secret=private#fragment`);
-}
-
-async function until<T>(read: () => Promise<T>, description: string): Promise<NonNullable<T>> {
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    const result = await read();
-    if (result) return result;
-    await delay(100);
-  }
-  throw new Error(`Timed out waiting for ${description}.`);
-}
-
-async function isolatedWorkbench(client: CdpClient, extensionId: string, tabId: number) {
-  const contexts = new Map<number, WorkbenchContext>();
-  client.on("Runtime.executionContextsCleared", () => contexts.clear());
-  client.on("Runtime.executionContextDestroyed", event => {
-    contexts.delete((event as { executionContextId: number }).executionContextId);
-  });
-  client.on("Runtime.executionContextCreated", event => {
-    const { context } = event as { context: WorkbenchContext & { id: number } };
-    contexts.set(context.id, context);
-  });
-  await client.request("Runtime.enable");
-  return async <T>(expression: string) => {
-    const { frameTree: { frame } } = await client.request("Page.getFrameTree") as {
-      frameTree: { frame: { id: string; url: string } };
-    };
-    const uniqueContextId = await until(() => selectWorkbenchContext({
-      contexts: contexts.values(), frameId: frame.id, origin: new URL(frame.url).origin, extensionId, tabId,
-      send: (method, params) => client.request(method, params)
-    }), "one live Workbench context");
-    return evaluateRequestByValue<T>({
-      request: (method, params) => client.request(method, { ...params, uniqueContextId })
-    }, expression);
-  };
 }
 
 function toolsIn(evaluate: <T>(expression: string) => Promise<T>) {
@@ -109,7 +74,6 @@ async function prove() {
   }), "the Workbench service worker");
   const extensionId = new URL(workerTarget.url!).host;
   if (companion) mcp = await testMcpClient(profile, extensionId);
-  const popupUrl = `chrome-extension://${extensionId}/extension/toolbar/index.html`;
   worker = await CdpClient.connect(workerTarget.webSocketDebuggerUrl!);
   let guard = await installChromeAnalyticsGuard(worker);
   const background = <T>(expression: string) => evaluateByValue<T>(worker!, expression);
@@ -132,17 +96,12 @@ async function prove() {
   assert.ok(Number.isInteger(tabId));
   const target = { tabId, origin: url.origin };
   const wrong = { tabId, origin: other.origin };
-  const popupTarget = async () => (await targets()).find(candidate => candidate.url === popupUrl);
   async function toolbar(action?: "Allow on this website" | "Stop session" | "Revoke access" | "Approve Client Message" | "Discard", message?: string) {
-    // Trigger Chrome's real toolbar action on its tab target. A page target
-    // or direct navigation to the popup would not exercise activeTab.
-    await browser!.request("Extensions.triggerAction", { id: extensionId, targetId: tabs[0] });
-    const target = await until(popupTarget, "the Workbench popup");
-    const popup = await CdpClient.connect(target.webSocketDebuggerUrl!);
-    try {
-      await waitForCondition(popup, `document.querySelector("#origin")?.textContent === ${JSON.stringify(url.origin)}`, "the active website in the toolbar");
+    await withChromePopup(browser!, port, extensionId, tabs[0], url.origin, async popup => {
       assert.equal(await evaluateByValue(popup, 'document.querySelector("#access").textContent'), "Agent access");
       assert.match(await evaluateByValue<string>(popup, 'document.querySelector("#privacy").textContent'), /Node companion/);
+      assert.equal(await evaluateByValue(popup, 'document.querySelector("#history-access").hidden'), true,
+        "The toolbar cannot offer panel sharing while DevTools is closed.");
       if (message) await waitForCondition(popup, `document.querySelector("#message")?.textContent === ${JSON.stringify(message)}`, "review of the exact Client Message");
       if (action) await click(popup, "button", action);
       if (action === "Stop session") await click(popup, "button", "Confirm stop");
@@ -161,11 +120,7 @@ async function prove() {
         const { data } = await popup.request("Page.captureScreenshot") as { data: string };
         await writeFile("test-results/chrome-site-agent/" + (action ? companion ? "connected" : "unavailable" : "permission") + ".png", Buffer.from(data, "base64"));
       }
-    } finally {
-      if (await popupTarget()) await evaluateByValue(popup, "setTimeout(() => window.close(), 0); true");
-      popup.close();
-    }
-    await until(async () => !await popupTarget(), "the toolbar to close");
+    });
   }
   const isolated = await isolatedWorkbench(page, extensionId, tabId);
   const tool = toolsIn(background);
@@ -225,6 +180,7 @@ async function prove() {
     await viaMcp("list_authorized_tabs", {}, true);
     await toolbar("Allow on this website");
     assert.deepEqual((await viaMcp("list_authorized_tabs")).items, [target]);
+    verifyTestDoctor(profile, "chrome");
     assert.deepEqual((await viaMcp("list_sessions")).items, []);
     await viaMcp("start_session", wrong, true);
     const { panelSessionId } = await viaMcp("start_session", target);

@@ -1,4 +1,5 @@
 import { toBulkShareableEventEnvelope, type LightstreamerEventEnvelope } from "../../../core/event-envelope";
+import { isDeclaredEvidenceField, readEvidenceField } from "../../../core/evidence-field-analytics";
 import type { DeterministicEvidenceRecord } from "../../../core/evidence-filter-contract";
 import type { AgentFilterArgument } from "../../../agent/tool-arguments";
 import { agentToolResultBytes } from "../../../agent/tool-result";
@@ -130,20 +131,26 @@ export function projectReadRecord(record: DeterministicEvidenceRecord, includePa
   if (fields?.length) {
     const original = record.payload as LightstreamerEventEnvelope | undefined;
     const safe = original ? toBulkShareableEventEnvelope(original) : undefined;
-    const update = safe?.update;
+    const values = safe?.update?.fields;
+    const states = original?.update?.fieldValueStates;
     const projected = Object.fromEntries(fields.map(name => {
       const originalHasValue = original?.update?.fields && Object.hasOwn(original.update.fields, name);
-      const safeHasValue = update?.fields && Object.hasOwn(update.fields, name);
-      const state = originalHasValue && !safeHasValue ? "redacted" : original?.update?.fieldValueStates?.[name] ?? (safeHasValue ? original?.update?.fields?.[name] === null && original.source === "server" ? "ambiguous-null" : "concrete" : "unavailable");
-      const value = update?.fields?.[name];
-      const sanitized = state === "concrete" && value !== undefined ? cloneCredentialSafe({ [name]: value }) as Record<string, unknown> : null;
-      return [name, state === "concrete" && value !== undefined
-        ? Object.hasOwn(sanitized!, name)
-          ? JSON.stringify(sanitized![name]) !== JSON.stringify(value)
-            ? { state: "redacted", redactedValue: sanitized![name] }
-            : { state, value: sanitized![name] }
-          : { state: "redacted" }
-        : { state }];
+      const safeHasValue = values && Object.hasOwn(values, name);
+      const recorded = states && Object.hasOwn(states, name) ? states[name] : undefined;
+      let value = safeHasValue ? values[name] : undefined;
+      let state = originalHasValue && !safeHasValue ? "redacted" : recorded ??
+        (value === undefined ? "unavailable" : value === null && original?.source === "server" ? "ambiguous-null" : "concrete");
+      // A literal Lightstreamer field always wins, even when its value is missing.
+      if (safe && name.includes(".") && !originalHasValue && !recorded && !isDeclaredEvidenceField(safe, name)) {
+        const [field, ...path] = name.split(".");
+        ({ state, value } = readEvidenceField(safe, field, path));
+      }
+      if (state !== "concrete" || value === undefined) return [name, { state }];
+      const sanitized = cloneCredentialSafe({ [name]: value }) as Record<string, unknown>;
+      if (!Object.hasOwn(sanitized, name)) return [name, { state: "redacted" }];
+      return [name, sanitized[name] !== value
+        ? { state: "redacted", redactedValue: sanitized[name] }
+        : { state, value }];
     }));
     return { ...compact, fields: projected };
   }

@@ -15,6 +15,7 @@ export interface SiteControlsStatus {
   authorized: boolean;
   companion?: "connected" | "connecting" | "unavailable";
   sessionId?: string;
+  history?: { token: string; shared: boolean };
   sites: string[];
   review?: SiteReview;
   error?: string;
@@ -22,12 +23,13 @@ export interface SiteControlsStatus {
 
 export type SiteControlsRequest = {
   type: "lsew:site-controls";
-  action: "status" | "allow" | "revoke" | "stop" | "approve" | "discard";
+  action: "status" | "allow" | "revoke" | "stop" | "approve" | "discard" | "share-history" | "unshare-history";
   /** Only the first status request from an opened toolbar action can repair a stale bridge. */
   reconnect?: true;
   tabId: number;
   origin?: string;
   panelSessionId?: string;
+  historyToken?: string;
   requestId?: string;
   fingerprint?: string;
 };

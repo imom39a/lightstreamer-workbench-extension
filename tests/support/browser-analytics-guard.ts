@@ -56,7 +56,7 @@ export async function protectWorkbenchAnalytics({ port, manifest }: { port: numb
   const worker = await CdpClient.connect(target.webSocketDebuggerUrl);
   try {
     const guard = await installChromeAnalyticsGuard(worker);
-    return { assertQuiet: guard.assertQuiet, dispose() { guard.dispose(); worker.close(); } };
+    return { worker, assertQuiet: guard.assertQuiet, dispose() { guard.dispose(); worker.close(); } };
   } catch (error) { worker.close(); throw error; }
 }
 

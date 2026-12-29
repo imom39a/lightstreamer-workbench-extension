@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { resolve, basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { createServer } from "node:http";
-import { proveAgentFixture, enableBrowserAgent, verifyBrowserTools, click as clickText } from "../support/workbench-agent-proof";
-import { type CdpRequestClient, evaluateRequestByValue as evaluate, waitForCondition } from "../support/chrome-extension-cdp";
+import { tmpdir } from "node:os";
+import { firefoxToolbar } from "./toolbar.mjs";
+import { testHome } from "../support/native-mcp.mjs";
+import { proveBrowserAgent } from "../support/workbench-agent-proof";
+import { click as clickText, type CdpRequestClient, evaluateRequestByValue as evaluate, waitForCondition } from "../support/chrome-extension-cdp";
 import { ANALYTICS_CLIENT_KEY, ANALYTICS_SESSION_KEY, ANALYTICS_PREFERENCE_KEY, ANALYTICS_MESSAGE } from "../../src/extension/analytics/events";
 
 const root = process.cwd();
@@ -13,8 +16,9 @@ const artifacts = resolve(root, process.env.LSEW_FIREFOX_ARTIFACTS ?? "test-resu
 await mkdir(artifacts, { recursive: true });
 const python = process.env.LSEW_FIREFOX_PYTHON ?? resolve(root, ".cache/firefox-tools", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const binary = process.env.LSEW_FIREFOX_BINARY ?? (process.platform === "darwin" ? "/Applications/Firefox.app/Contents/MacOS/firefox" : process.platform === "win32" ? "C:/Program Files/Mozilla Firefox/firefox.exe" : "/usr/bin/firefox");
+const home = await mkdtemp(resolve(tmpdir(), "lsew-firefox-panel-"));
 const driver = spawn(python, [resolve(root, "scripts/firefox-driver.py"), "--binary", binary, "--dist", resolve(root, process.env.LSEW_FIREFOX_DIST ?? "dist-firefox"),
-  "--artifacts", artifacts, ...(process.env.LSEW_FIREFOX_HEADED === "1" ? ["--headed"] : [])], { stdio: ["pipe", "pipe", "inherit"] });
+  "--artifacts", artifacts, ...(process.env.LSEW_FIREFOX_HEADED === "1" ? ["--headed"] : [])], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...testHome(home) } });
 let sequence = 0;
 const pending = new Map<number, { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
 createInterface({ input: driver.stdout }).on("line", line => {
@@ -57,19 +61,17 @@ async function click(selector: string, target = "devtools_panel") {
   await command("mouse", {type: "mouseReleased", target, ...point});
 }
 
-async function proveBrowserAgent(fixtureUrl: string) {
-  const panel = surface("devtools_panel");
-  const tabs = () => evaluate(surface("background"), "browser.tabs.query({}).then(tabs => tabs.map(({id, active}) => ({id, active})))");
-  const before = await tabs();
-  await enableBrowserAgent(panel, surface("page"));
-  await verifyBrowserTools(panel, fixtureUrl, true);
-  assert.deepEqual(await tabs(), before, "Direct access keeps the inspected tab active and opens no other tab.");
-  assert.equal(await evaluate(surface("page"), "typeof window.lightstreamerWorkbench"), "undefined");
-  await clickText(panel, "button", "Turn agent access off");
-  await waitForCondition(panel, "document.querySelector('.workbench-react__agent-access')?.textContent.trim() === 'Agent access Off'", "Firefox browser agent revocation");
-  assert.equal(await evaluate(panel, "typeof window.lightstreamerWorkbench"), "undefined");
-  await clickText(panel, "button", "Back to prior investigation");
-  console.log("Firefox direct browser agent passed. Same tabs, exact inspected page, retained Evidence and revocation verified.");
+async function proveFirefoxAgent(fixtureUrl: string, official: boolean) {
+  const { openPopup, closePopup, press } = firefoxToolbar(command);
+  await proveBrowserAgent({
+    panel: surface("devtools_panel"), background: surface("background"), page: surface("page"),
+    fixtureUrl, official, firefox: true,
+    async toolbar(visit) {
+      await openPopup(new URL(fixtureUrl).origin);
+      try { await visit(surface("popup"), press); }
+      finally { await closePopup(); }
+    }
+  });
 }
 
 let fixtureServer: ReturnType<typeof createServer> | undefined;
@@ -128,8 +130,8 @@ try {
       };
       const reopenWithSavedChoice = async (enabled: boolean) => {
         await command("close-panel"); await command("open-panel");
-        await click("button.workbench-react__agent-access");
-        await click("details.workbench-react__usage-analytics:not(#workbench-agent-access) summary");
+        await clickText(panelSurface, "button", "More actions");
+        await click("details.workbench-react__usage-analytics summary");
         await settled(enabled);
         const helperOpen=await command("chrome",{expression:"return [...Services.wm.getEnumerator('navigator:browser')].flatMap(win=>[...win.gBrowser.browsers]).some(browser=>browser.currentURI.spec.includes('/extension/analytics-consent/index.html'));"});
         assert.equal(helperOpen,false,"Reopening Workbench preserves the saved choice without a permission prompt.");
@@ -162,16 +164,16 @@ try {
       };
       assert.ok(!(await permission()).data_collection.includes("technicalAndInteraction"));
       assert.equal(await command("evaluate",{target:"background",expression:"browser.extension.isAllowedIncognitoAccess()"}),false);
-      await click("button.workbench-react__agent-access");
-      await click("details.workbench-react__usage-analytics:not(#workbench-agent-access) summary");
+      await clickText(panelSurface, "button", "More actions");
+      await click("details.workbench-react__usage-analytics summary");
       await waitForCondition(surface("devtools_panel"), "!document.querySelector('[aria-label=\"Share usage analytics\"]').disabled", "configured Firefox analytics");
       assert.equal(await evaluate(surface("devtools_panel"), "document.querySelector('[aria-label=\"Share usage analytics\"]').checked"), false);
       if (extensionOnly) {
         await clickText(panelSurface,"button","Clear retained Evidence…");
         await clickText(panelSurface,"button","Clear retained events");
         await waitForCondition(panelSurface,"document.body.innerText.includes('No Evidence in the current Scope.')","cleared empty-history consent fixture");
-        await click("button.workbench-react__agent-access");
-        await click("details.workbench-react__usage-analytics:not(#workbench-agent-access) summary");
+        await clickText(panelSurface, "button", "More actions");
+        await click("details.workbench-react__usage-analytics summary");
         await command("screenshot",{name:"empty-consent-off.png"});
         await openConsent();
         await command("screenshot",{name:"empty-panel-pending.png"});
@@ -315,14 +317,11 @@ try {
             item: { name: `cdp-same-tab-${suffix}`, position: 1 }, update: { fields: { value: `cdp-live-${suffix}` }, changedFields: { value: `cdp-live-${suffix}` } } } })}, "*")`);
       }
       await waitForCondition(surface("devtools_panel"), "document.body.innerText.includes('cdp-same-tab-four')", "Firefox IndexedDB Evidence");
-      await proveBrowserAgent(fixtureUrl);
+      await proveFirefoxAgent(fixtureUrl, false);
     } else {
-      const serverInjection = new URL(fixtureUrl).searchParams.has("server-injection");
-      const panelSurface=surface("devtools_panel");
-      await enableBrowserAgent(panelSurface, surface("page"));
-      await clickText(panelSurface, "button", "Back to prior investigation");
-      await proveAgentFixture(panelSurface, surface("page"), { browser: "firefox", ...(serverInjection ? {fixtureItem:"scenario.server-injection",serverInjection:true} : {}) });
-      await click("button.workbench-react__agent-access");
+      const panelSurface = surface("devtools_panel");
+      await proveFirefoxAgent(fixtureUrl, true);
+      await clickText(panelSurface, "button", "More actions");
       await clickText(panelSurface,"button","Export Scope…");
       await waitForCondition(panelSurface,"[...document.querySelectorAll('button')].some(button=>button.textContent.trim()==='Download JSON' && !button.disabled)","prepared Firefox scoped export");
       const exports: any[]=[];
@@ -382,9 +381,10 @@ try {
     result: "PASS",
     mode: process.env.LSEW_FIREFOX_CONSENT_PROOF === "1" ? "analytics-consent" : extensionOnly ? "extension-panel" : "official-client-panel",
     capture: extensionOnly ? "deterministic content bridge fixture" : "official Lightstreamer listener", storage: "IndexedDB",
-    ...(process.env.LSEW_FIREFOX_CONSENT_PROOF !== "1" ? {agent: "direct-panel"} : {}), ...(frozenAnalytics?{frozenAnalytics}:{}), origin: panel.origin }, null, 2) + "\n");
+    ...(process.env.LSEW_FIREFOX_CONSENT_PROOF !== "1" ? {agent: "website-and-read-only-panel"} : {}), ...(frozenAnalytics?{frozenAnalytics}:{}), origin: panel.origin }, null, 2) + "\n");
 } finally {
   await command("quit").catch(() => undefined);
   driver.stdin.end();
   fixtureServer?.close();
+  await rm(home, { recursive: true, force: true, maxRetries: 5 });
 }

@@ -25,6 +25,51 @@ async function fixture(events: LightstreamerEventEnvelope[]) {
 }
 
 describe("compact public agent reads", () => {
+  it("filters an encoded JSON object and selects its scalars consistently across Evidence reads", async () => {
+    const source = item(1, "row-a");
+    source.subscription!.fields!.push("payload", "payload.status", "payload.missing");
+    const payload = JSON.stringify({ seatId: "06C", row: { active: false, weight: 1.25, blank: null }, status: "nested", missing: "nested" });
+    Object.assign(source.update!.fields!, { payload, "payload.status": "literal" });
+    const service = await fixture([source, item(2, "row-b")]);
+    const options = { panelSessionId: "panel", fields: ["payload.seatId", "payload.row.active", "payload.row.weight", "payload.row.blank", "payload.status", "payload.missing"] };
+    const query = await service.call("query_evidence", { ...options, within: "page",
+      fieldPredicates: [{ field: "payload", path: ["seatId"], op: "eq", value: "06C" }] }) as { evidence: { identity: unknown }[] };
+    const fields = {
+      "payload.seatId": { state: "concrete", value: "06C" },
+      "payload.row.active": { state: "concrete", value: false },
+      "payload.row.weight": { state: "concrete", value: 1.25 },
+      "payload.row.blank": { state: "concrete", value: null },
+      "payload.status": { state: "concrete", value: "literal" },
+      "payload.missing": { state: "unavailable" }
+    };
+    expect(query).toMatchObject({ totals: { matching: 1 }, evidence: [{ fields }] });
+    const selected = query.evidence[0].identity;
+    expect(await service.call("get_evidence", { ...options, evidence: selected })).toMatchObject({ lookup: { evidence: { fields } } });
+    expect(await service.call("search_evidence", { ...options, within: "page", text: "06C" })).toMatchObject({ evidence: [{ fields }] });
+    expect(source.update!.fields!.payload).toBe(payload);
+  });
+
+  it("keeps protected or unavailable JSON paths out of selected values", async () => {
+    const source = item(1, "row-a");
+    source.subscription!.fields!.push("payload", "details", "malformed", "protected", "password", "deep");
+    Object.assign(source.update!.fields!, {
+      payload: '{"row":{"value":1},"list":["hidden"],"id":9007199254740993,"overflow":1e999,"__proto__":"hidden"}',
+      malformed: '{"row":"hidden"', protected: '{"row":"hidden"}', password: '{"row":"hidden"}',
+      deep: '{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":{"i":"hidden"}}}}}}}}}',
+      undeclared: '{"row":"hidden"}'
+    });
+    source.update!.fieldValueStates = { protected: "redacted" };
+    const service = await fixture([source]);
+    const unavailable = ["payload.row", "payload.unknown", "payload.list.0", "payload.id", "payload.overflow", "payload.__proto__",
+      "payload.constructor", "payload..row", "malformed.row", "deep.a.b.c.d.e.f.g.h.i", "undeclared.row"];
+    const redacted = ["details.password", "details.note", "protected.row", "password.row"];
+    const result = await service.call("query_evidence", { panelSessionId: "panel", within: "page", fields: [...unavailable, ...redacted] }) as
+      { evidence: { fields: Record<string, unknown> }[] };
+    for (const key of unavailable) expect(result.evidence[0].fields[key], key).toEqual({ state: "unavailable" });
+    for (const key of redacted) expect(result.evidence[0].fields[key], key).toEqual({ state: "redacted" });
+    expect(JSON.stringify(result)).not.toContain("hidden");
+  });
+
   it("fits each wide terminal page with one history evaluation and preserves every tail record", async () => {
     const events = Array.from({ length: 40 }, (_, index) => {
       const event = item(index + 1, `wide-${index}`);

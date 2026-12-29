@@ -17,6 +17,10 @@ const getURL = (path: string) => "chrome-extension://workbench/" + path;
 const popup = { id: "workbench", url: getURL("extension/toolbar/index.html") };
 const storageKey = "lsew.agent.allowedOrigins.v2";
 const first = { tabId: 1, origin };
+function items(reply: { structuredContent: Record<string, unknown> } | undefined) {
+  expect(reply?.structuredContent.items).toBeInstanceOf(Array);
+  return reply!.structuredContent.items as Array<{ permission: string; panelSessionId: string }>;
+}
 const denied = { isError: true, structuredContent: { error: { code: "ACCESS_REVOKED" } } };
 
 function fixture(initial: string[] = []) {
@@ -53,7 +57,22 @@ function fixture(initial: string[] = []) {
   vi.mocked(openSiteSession).mockImplementation(async () => ({
     panelSessionId: crypto.randomUUID(), close, call, decide, review: () => undefined
   }));
-  registerSiteAgents();
+  const registry = registerSiteAgents();
+  function panel(tabId = 1, url = getURL("extension/panel/index.html")) {
+    const receive: ((data: unknown) => void)[] = [];
+    const closed: (() => void)[] = [];
+    const messages: Record<string, unknown>[] = [];
+    const postMessage = vi.fn((message: Record<string, unknown>) => messages.push(message));
+    const port = { sender: { id: popup.id, url }, postMessage,
+      onMessage: { addListener(listener: typeof receive[number]) { receive.push(listener); } },
+      onDisconnect: { addListener(listener: () => void) { closed.push(listener); } }
+    } as unknown as chrome.runtime.Port;
+    registry.attachPanel(port, tabId);
+    return {
+      messages, postMessage, reply: (packet: object) => receive.forEach(listener => listener(packet)),
+      close: () => closed.forEach(listener => listener())
+    };
+  }
   const api = (globalThis as typeof globalThis & { lightstreamerWorkbench: BrowserTools }).lightstreamerWorkbench;
   function send<T>(message: unknown, sender: chrome.runtime.MessageSender) {
     return new Promise<T | undefined>(resolve => {
@@ -70,7 +89,7 @@ function fixture(initial: string[] = []) {
     return send<Awaited<ReturnType<BrowserTools["callTool"]>>>({ type: SITE_TOOL_CALL, documentKey, name, args }, { ...sender, ...overrides });
   }
   const tabCatalog = (source = sender) => send<unknown[]>({ type: SITE_TOOL_LIST, documentKey }, source);
-  return { native, removeLegacy, api, tool: api.callTool, tabTool, tabCatalog, sender, control, storage, set, sendMessage, documents, tabs, badge, remove, close, call, decide };
+  return { panel, native, removeLegacy, api, tool: api.callTool, tabTool, tabCatalog, sender, control, storage, set, sendMessage, documents, tabs, badge, remove, close, call, decide };
 }
 
 afterEach(() => {
@@ -81,8 +100,157 @@ afterEach(() => {
 });
 
 describe("toolbar-authorized browser sessions", () => {
+  it("reports website state without granting panel access and requires an exact, current toolbar decision", async () => {
+    const { panel, tool, tabTool, control, call } = fixture();
+    const fake = panel(1, "https://quotes.example:8181/");
+    const view = panel();
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ status: "off" }));
+    expect((await control("allow"))?.history).toBeUndefined();
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ status: "allowed" }));
+    expect(items(await tool("list_panel_sessions"))).toEqual([]);
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ status: "active" }));
+    const offer = (await control("status"))!.history!;
+    expect(offer).toEqual({ token: expect.any(String), shared: false });
+    const request = { panelSessionId, historyToken: offer.token };
+    expect(await tool("share-history", request)).toMatchObject(denied);
+    expect(await control("share-history", request, { ...popup, url: getURL("extension/panel/index.html") })).toBeUndefined();
+    expect(await control("share-history", { ...request, historyToken: "fake" })).toHaveProperty("error");
+    expect(items(await tool("list_panel_sessions"))).toHaveLength(1);
+    const shared = (await control("share-history", request))!.history!;
+    expect(shared).toMatchObject({ shared: true });
+    expect(view.messages.at(-1)).toMatchObject({ status: "shared" });
+    expect(fake.messages).toEqual([]);
+    const sessions = items(await tool("list_panel_sessions"));
+    const read = sessions.find(entry => entry.permission === "read")!;
+    expect(read).toMatchObject(first);
+    expect(read.panelSessionId).not.toBe(panelSessionId);
+    expect(items(await tool("list_sessions"))).toHaveLength(1);
+    expect(items(await tabTool("list_panel_sessions"))).toHaveLength(1);
+    const args = { panelSessionId: read.panelSessionId };
+    expect(await tabTool("get_status", args)).toMatchObject(denied);
+    for (const name of ["stop_session", "prepare_local_injection", "execute_server_injection", "control_scenario", "get_scenario_trace", "recover_server_injection", "validate_agent_candidate"]) {
+      expect(await tool(name, args)).toMatchObject(denied);
+    }
+    const result = tool("get_status", args);
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ name: "get_status", args }));
+    const frame = view.messages.at(-1)!;
+    view.reply({ type: "lsew:history-result", id: frame.id, grant: read.panelSessionId, reply: agentToolResult({ permission: "read" }) });
+    expect(await result).toEqual(agentToolResult({ permission: "read" }));
+    const pending = tool("query_diagnostics", args);
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ name: "query_diagnostics" }));
+    await control("unshare-history", { panelSessionId, historyToken: shared.token });
+    expect(await pending).toMatchObject(denied);
+    expect(view.messages.at(-1)).toMatchObject({ status: "active" });
+    expect(await tool("get_status", args)).toMatchObject(denied);
+    expect(await control("share-history", request)).toHaveProperty("error");
+    expect(call).not.toHaveBeenCalled();
+    expect(await tool("get_status", { panelSessionId })).toEqual(agentToolResult({ ok: true }));
+    await control("stop", { panelSessionId });
+    expect(view.messages.at(-1)).toMatchObject({ status: "allowed" });
+    await control("revoke");
+    expect(view.messages.at(-1)).toMatchObject({ status: "off" });
+  });
+
+  it("stops sharing even while a toolbar poll is waiting on an unresponsive page", async () => {
+    vi.useFakeTimers();
+    const { panel, control, tool, sendMessage } = fixture([origin]);
+    const view = panel();
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    const offer = (await control("status"))!.history!;
+    const shared = (await control("share-history", { panelSessionId, historyToken: offer.token }))!.history!;
+    const grant = view.messages.at(-1)!.grant;
+    const target = { panelSessionId, historyToken: shared.token };
+    for (const mismatch of [{ origin: other }, { tabId: 2 }, { panelSessionId: "stale" }, { historyToken: offer.token }]) {
+      expect(await control("unshare-history", { ...target, ...mismatch })).toHaveProperty("error");
+    }
+    const received = vi.fn();
+    void tool("query_diagnostics", { panelSessionId: grant }).then(received);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(view.messages.at(-1)).toMatchObject({ name: "query_diagnostics" });
+    sendMessage.mockImplementationOnce(() => new Promise(() => {}))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const poll = control("status");
+    await vi.advanceTimersByTimeAsync(0);
+    const unshare = control("unshare-history", target);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(view.messages.at(-1)).toMatchObject({ status: "active" });
+    expect(received.mock.calls[0]?.[0]).toMatchObject(denied);
+    expect(items(await tool("list_panel_sessions"))).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await poll).toMatchObject({ origin: null });
+    const result = await unshare;
+    expect(result).toMatchObject({ origin: null });
+    expect(result).not.toHaveProperty("error");
+    expect(await control("status")).toMatchObject({ sessionId: panelSessionId, history: { shared: false } });
+    expect(await tool("get_status", { panelSessionId: grant })).toMatchObject(denied);
+  });
+
+  it("never transfers a decision between tabs or ambiguous panels", async () => {
+    const { panel, tool, control } = fixture([origin]);
+    const view = panel();
+    const sibling = panel(2);
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    const offer = (await control("status"))!.history!;
+    const request = { panelSessionId, historyToken: offer.token };
+    await control("share-history", request);
+    const grant = view.messages.at(-1)!.grant;
+    expect(sibling.messages.at(-1)).toMatchObject({ status: "allowed" });
+    const second = panel();
+    expect((await control("status"))?.history).toBeUndefined();
+    expect(await tool("get_status", { panelSessionId: grant })).toMatchObject(denied);
+    expect(view.messages.at(-1)).toMatchObject({ status: "active" });
+    second.close();
+    const next = (await control("status"))!.history!;
+    expect(next).toEqual({ shared: false, token: expect.any(String) });
+    expect(next.token).not.toBe(offer.token);
+    expect(await control("share-history", request)).toHaveProperty("error");
+    await control("revoke");
+    await vi.waitFor(() => expect(sibling.messages.at(-1)).toMatchObject({ status: "off" }));
+  });
+
+  it("cancels pending history reads and checks the current document again before returning data", async () => {
+    const { panel, tool, control, documents } = fixture([origin]);
+    const view = panel();
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    const offer = (await control("status"))!.history!;
+    await control("share-history", { panelSessionId, historyToken: offer.token });
+    const grant = view.messages.at(-1)!.grant;
+    const controller = new AbortController();
+    const pending = tool("query_diagnostics", { panelSessionId: grant }, controller.signal);
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ name: "query_diagnostics" }));
+    controller.abort();
+    expect(await pending).toMatchObject({ isError: true, structuredContent: { error: { code: "QUERY_CANCELLED" } } });
+    expect(view.messages.at(-1)).toMatchObject({ type: "lsew:history-cancel" });
+    const reading = tool("get_status", { panelSessionId: grant });
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ name: "get_status" }));
+    documents[0].documentKey = "replacement";
+    view.reply({ type: "lsew:history-result", id: view.messages.at(-1)!.id, grant, reply: agentToolResult({ ok: true }) });
+    expect(await reading).toMatchObject(denied);
+    expect(items(await tool("list_panel_sessions"))).toHaveLength(1);
+  });
+
+  it.each(["navigation", "close", "stop", "revoke", "replacement"] as const)("ends a history grant on %s", async reason => {
+    const { panel, tool, control, documents } = fixture([origin]);
+    const view = panel();
+    const { panelSessionId } = (await tool("start_session", first)).structuredContent as { panelSessionId: string };
+    const offer = (await control("status"))!.history!;
+    const request = { panelSessionId, historyToken: offer.token };
+    await control("share-history", request);
+    const id = view.messages.at(-1)!.grant;
+    expect(id).toEqual(expect.any(String));
+    if (reason === "navigation") documents[0].documentKey = "different";
+    if (reason === "close") view.close();
+    if (reason === "replacement") { view.close(); panel(); }
+    if (reason === "stop") await tool("stop_session", { panelSessionId });
+    if (reason === "revoke") await control("revoke");
+    expect(await tool("get_status", { panelSessionId: id })).toMatchObject(denied);
+    expect(items(await tool("list_panel_sessions"))).not.toContainEqual(expect.objectContaining({ permission: "read" }));
+    expect(await control("share-history", request)).toHaveProperty("error");
+  });
+
   it("requires fresh consent for the companion and rejects all native approval and grant commands", async () => {
-    const { native, removeLegacy, control, storage, call, decide, close } = fixture();
+    const { native, removeLegacy, control, storage, call, decide, close, panel } = fixture();
     Object.assign(storage, { "lsew.agent.allowedOrigins": [origin] });
     expect(await control("status", { reconnect: true })).toMatchObject({ authorized: false });
     expect(removeLegacy).toHaveBeenCalledWith("lsew.agent.allowedOrigins");
@@ -104,9 +272,24 @@ describe("toolbar-authorized browser sessions", () => {
     expect(await invoke("list_authorized_tabs", {})).toEqual(agentToolResult([first, { tabId: 2, origin }]));
     const { panelSessionId } = (await invoke("start_session", first)).structuredContent;
     expect(panelSessionId).toBeTruthy();
-    for (const name of ["allow", "approve", "discard", "revoke", "eval"]) {
-      expect(await invoke(name, { panelSessionId })).toMatchObject(denied);
+    const view = panel();
+    const offer = (await control("status"))!.history!;
+    const decision = { panelSessionId: String(panelSessionId), historyToken: offer.token };
+    for (const name of ["allow", "approve", "discard", "revoke", "eval", "share-history", "unshare-history"]) {
+      expect(await invoke(name, decision)).toMatchObject(denied);
     }
+    expect(items(await invoke("list_panel_sessions", {}))).toHaveLength(1);
+    const approved = (await control("share-history", decision))!.history!;
+    const read = items(await invoke("list_panel_sessions", {})).find(item => item.permission === "read")!;
+    const request = { panelSessionId: read.panelSessionId };
+    const pending = invoke("query_evidence", request);
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ name: "query_evidence", args: request }));
+    const reply = agentToolResult({ evidence: [] });
+    view.reply({ type: "lsew:history-result", id: view.messages.at(-1)!.id, grant: read.panelSessionId, reply });
+    expect(await pending).toEqual(reply);
+    expect(await invoke("prepare_server_injection", request)).toMatchObject(denied);
+    await control("unshare-history", { ...decision, historyToken: approved.token });
+    expect(await invoke("query_evidence", request)).toMatchObject(denied);
     expect(call).not.toHaveBeenCalled();
     expect(decide).not.toHaveBeenCalled();
     expect(await invoke("get_status", { panelSessionId })).toEqual(agentToolResult({ ok: true }));
@@ -142,18 +325,21 @@ describe("toolbar-authorized browser sessions", () => {
   });
 
   it("repairs only on an explicit toolbar open and pins recovery to that top-level document", async () => {
-    const { tabs, control, sendMessage, tool, documents, set } = fixture([origin]);
+    const { tabs, control, sendMessage, tool, documents, set, panel } = fixture([origin]);
     Object.assign(tabs[0], { url: origin + "/app" });
     const executeScript = vi.fn().mockResolvedValueOnce([{ frameId: 0, documentId: "current", result: origin }])
       .mockResolvedValue([]);
     vi.stubGlobal("chrome", { ...chrome, scripting: { executeScript } });
     sendMessage.mockRejectedValue(new Error("Missing content script"));
+    const view = panel();
+    await vi.waitFor(() => expect(view.messages.at(-1)).toMatchObject({ status: "off" }));
     expect(await control("status")).toMatchObject({ origin: null });
     await tool("list_authorized_tabs");
     await tool("start_session", first);
     expect(executeScript).not.toHaveBeenCalled();
     sendMessage.mockRejectedValueOnce(new Error("Invalidated")).mockResolvedValueOnce(documents[0]);
     expect(await control("status", { reconnect: true })).toMatchObject({ origin, authorized: true });
+    expect(view.messages.at(-1)).toMatchObject({ status: "allowed" });
     expect(executeScript).toHaveBeenCalledTimes(3);
     expect(executeScript.mock.calls[0][0]).toMatchObject({ target: { tabId: 1, frameIds: [0] }, world: "ISOLATED" });
     for (const [injection] of executeScript.mock.calls.slice(1)) {

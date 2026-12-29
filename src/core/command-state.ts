@@ -1,4 +1,5 @@
 import { BoundedSet } from "./bounded-map";
+import { containsCredentialJson } from "./credential-field";
 import { logicalUpdateIdentity, MAX_RETIRED_PAGE_EPOCHS, type EventItem, type EventSubscription, type ItemUpdateFieldValueState, type LightstreamerEventEnvelope } from "./event-envelope";
 
 export type CommandFieldValue = string | number | boolean | null;
@@ -244,10 +245,13 @@ export type CommandRowsInput = Readonly<{
   subscriptionId: string;
   item: Readonly<{ name: string | null; position: number | null }>;
   limit: number;
+  keyContains?: string;
+  /** Query-local predicate, evaluated on active rows before counting/paging. */
+  accept?: (row: Readonly<CommandRow>) => boolean | "budget";
   afterKey?: string;
   revision?: number;
 }>;
-export type CommandRowsRead = Readonly<{ status: "error"; code: "INVALID_ARGUMENT" | "PROJECTION_CHANGED" | "CURSOR_UNAVAILABLE"; revision: number }> | Readonly<{
+export type CommandRowsRead = Readonly<{ status: "error"; code: "INVALID_ARGUMENT" | "PROJECTION_CHANGED" | "CURSOR_UNAVAILABLE" | "QUERY_WORK_BUDGET_EXCEEDED" | "CREDENTIAL_IDENTITY_UNAVAILABLE"; revision: number }> | Readonly<{
   status: "ok"; revision: number; itemFound: boolean; total: number; keys: readonly string[]; nextKey: string | null;
 }>;
 
@@ -663,10 +667,16 @@ function readAccumulatorKey(accumulator: CommandStateAccumulator, input: Command
   });
 }
 
+// Counting substring matches requires visiting every active key of one item.
+// Bound both cardinality and text scanned. Never report a partial count as exact.
+const COMMAND_ROW_SCAN_KEYS = 100_000;
+const COMMAND_ROW_SCAN_CODE_UNITS = 2 * 1024 * 1024;
+
 /** Enumerate only keys of the exact item's existing active-row map. */
 function readAccumulatorRows(accumulator: CommandStateAccumulator, input: CommandRowsInput, revision: number): CommandRowsRead {
   const fail = (code: Extract<CommandRowsRead, { status: "error" }>["code"]): CommandRowsRead => ({ status: "error", code, revision });
   if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 100 || !input.subscriptionId
+    || (input.keyContains !== undefined && (typeof input.keyContains !== "string" || !input.keyContains.length || input.keyContains.length > 2048))
     || !input.item || (input.item.name === null && input.item.position === null)
     || (input.item.name !== null && (typeof input.item.name !== "string" || input.item.name.length === 0))
     || (input.item.position !== null && (!Number.isSafeInteger(input.item.position) || input.item.position < 1))
@@ -678,15 +688,36 @@ function readAccumulatorRows(accumulator: CommandStateAccumulator, input: Comman
   const candidate = subscription?.items.get(identity.itemId);
   const item = candidate && (input.item.position === null || candidate.itemPosition === input.item.position)
     && (input.item.name === null || candidate.itemName === input.item.name) ? candidate : undefined;
-  if (input.afterKey !== undefined && !item?.activeRows.has(input.afterKey)) return fail("CURSOR_UNAVAILABLE");
+  const { keyContains } = input;
+  if (input.afterKey !== undefined && (!item?.activeRows.has(input.afterKey)
+    || (keyContains !== undefined && !input.afterKey.includes(keyContains)))) return fail("CURSOR_UNAVAILABLE");
+  const filtering = keyContains !== undefined || input.accept !== undefined;
+  if (filtering && item && item.activeRows.size > COMMAND_ROW_SCAN_KEYS) return fail("QUERY_WORK_BUDGET_EXCEEDED");
   const keys: string[] = [];
+  let units = 0, matching = 0;
   let after = input.afterKey === undefined, hasMore = false;
   for (const key of item?.activeRows.keys() ?? []) {
+    if (filtering) {
+      units += key.length;
+      if (units > COMMAND_ROW_SCAN_CODE_UNITS) return fail("QUERY_WORK_BUDGET_EXCEEDED");
+      // Reject the entire search before a match or count can reveal a
+      // credential inside an encoded key, even on a later page.
+      if (containsCredentialJson(key)) return fail("CREDENTIAL_IDENTITY_UNAVAILABLE");
+      if (keyContains !== undefined && !key.includes(keyContains)) continue;
+      const accepted = input.accept?.(item!.activeRows.get(key)!);
+      if (accepted === "budget") return fail("QUERY_WORK_BUDGET_EXCEEDED");
+      if (accepted === false) continue;
+      matching++;
+    }
     if (!after) { if (key === input.afterKey) after = true; continue; }
-    if (keys.length === input.limit) { hasMore = true; break; }
-    keys.push(key);
+    if (keys.length < input.limit) keys.push(key);
+    else {
+      hasMore = true;
+      if (!filtering) break;
+    }
   }
-  return Object.freeze({ status: "ok", revision, itemFound: Boolean(item), total: item?.activeRows.size ?? 0,
+  if (!after) return fail("CURSOR_UNAVAILABLE");
+  return Object.freeze({ status: "ok", revision, itemFound: Boolean(item), total: filtering ? matching : item?.activeRows.size ?? 0,
     keys: Object.freeze(keys), nextKey: hasMore ? keys.at(-1)! : null });
 }
 

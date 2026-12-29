@@ -1,20 +1,20 @@
-import { AGENT_ACCESS_STATES, type AgentConnection, type AgentConnectionState } from "../../src/extension/panel/agent-connection";
+import type { PanelAgentStatusStore } from "../../src/extension/panel/agent-status";
 
-/** Only the explicit ready and waiting scenes simulate prior user consent. */
-export function agentConnectionFixture(scene?: string | null): AgentConnection {
-  let state: AgentConnectionState = scene === "ready" ? AGENT_ACCESS_STATES.connected :
-    scene === "waiting" ? AGENT_ACCESS_STATES.connecting : AGENT_ACCESS_STATES.off;
-  let failOnce = scene === "error";
+type Status = ReturnType<PanelAgentStatusStore["getSnapshot"]>;
+
+/** The browser fixture publishes toolbar state independently of the investigation. */
+export function agentStatusFixture(scene?: string | null): PanelAgentStatusStore & { setStatus(status: Status): void } {
+  let status: Status = scene === "allowed" || scene === "active" || scene === "shared" ? scene : "off";
   const listeners = new Set<() => void>();
-  const publish = (next: AgentConnectionState) => { state = next; listeners.forEach(listener => listener()); };
   return {
-    getSnapshot: () => state,
-    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    useBrowserAgent() {
-      publish(failOnce ? AGENT_ACCESS_STATES.error : AGENT_ACCESS_STATES.connected);
-      failOnce = false;
+    getSnapshot: () => status,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
     },
-    disconnect() { publish(AGENT_ACCESS_STATES.off); },
-    dispose() { listeners.clear(); }
+    setStatus(next) {
+      status = next;
+      listeners.forEach(listener => listener());
+    }
   };
 }

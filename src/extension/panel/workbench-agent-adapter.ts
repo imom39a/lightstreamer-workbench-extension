@@ -58,7 +58,7 @@ import type { LocalInjectionTargetValidator } from "./local-injection-target-val
 import type { ServerInjectionController } from "./server-injection-controller";
 import { structuralEvidenceScope } from "./structural-evidence-scope";
 import type { TopologyProjection } from "./topology-projection";
-import { findTopologySelection } from "./topology-view-model";
+import { findTopologySelection, topologyItemKey } from "./topology-view-model";
 import type {
   WorkbenchCaptureSnapshot,
   WorkbenchCommand,
@@ -145,6 +145,18 @@ export interface WorkbenchAgentAdapterHost {
 export function createWorkbenchAgentAdapter(host: WorkbenchAgentAdapterHost): AgentRuntime {
   const adapter: AgentRuntime = {
     status: () => ({ pageEpoch: host.currentPageEpoch, visible: host.visible, captureStatus: host.captureStatus, capture: host.captureSnapshot(), history: host.history.status() }),
+    commandItemScope(subscription, position, pageEpoch) {
+      const snapshot = host.agentScopeSearchSnapshot();
+      if (pageEpoch !== snapshot.pageEpoch) throw new Error("TARGET_CHANGED: The inspected page changed. Check get_status.");
+      const matches = snapshot.nodes.filter(node => node.kind === "subscription" && node.subscriptionId === subscription &&
+        node.lifecycle === "active" && !node.retired);
+      if (matches.length !== 1) throw new Error("INVALID_TARGET: Expected one live Subscription with that exact ID. Check search_scope and its ancestors.");
+      const target = findTopologySelection(host.topologyProjection.snapshot(), matches[0]!.id);
+      if (target?.kind !== "subscription") throw new Error("INVALID_TARGET: The Subscription is no longer available.");
+      const items = target.subscription.items.filter(item => item.position === position);
+      if (items.length !== 1) throw new Error("INVALID_TARGET: Expected one item at that position on this Subscription.");
+      return topologyItemKey(target.client, target.session, target.subscription, items[0]!);
+    },
     commandState: input => readAgentCommandState(input, {
       pageEpoch: host.currentPageEpoch,
       disposed: host.disposed,
@@ -155,7 +167,9 @@ export function createWorkbenchAgentAdapter(host: WorkbenchAgentAdapterHost): Ag
       readKey: (projection, target) => host.commandStateProjections.readKey(projection, target)
     }),
     commandRows: input => readAgentCommandRows(input, {
-      pageEpoch: host.currentPageEpoch, disposed: host.disposed, scope: findTopologySelection(host.topologyProjection.snapshot(), input.scopeId),
+      pageEpoch: host.currentPageEpoch, disposed: host.disposed,
+      ...(input.within === "page" ? { scope: null, topology: host.topologyProjection.snapshot() }
+        : { scope: findTopologySelection(host.topologyProjection.snapshot(), input.scopeId) }),
       history: host.history.status(), projectionBoundary: host.commandProjectionEvidenceBoundary,
       projectionReady: host.projectionRecovery === null && host.scenarioFollowerPhase === "LIVE",
       readRows: (projection, target) => host.commandStateProjections.readRows(projection, target),

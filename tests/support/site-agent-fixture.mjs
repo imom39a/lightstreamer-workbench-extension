@@ -12,7 +12,8 @@ export async function proveOfficialClient({panelSessionId, page, tool, wait, app
   const count = () => page("Number(document.getElementById('update-count').textContent)");
   const message = () => page("document.getElementById('message-text').textContent");
   await wait(async () => (await count()) >= 1, "the official client's initial Item Update");
-  const {pageEpoch, capabilities} = await tool("get_status", {panelSessionId});
+  const {pageEpoch, capabilities, readContract} = await tool("get_status", {panelSessionId});
+  assert.equal(readContract.commandReadVersion, 2, "Rebuild the extension and companion together for COMMAND verification.");
   for (const name of ["prepare_local_injection", "execute_local_injection", "prepare_server_injection", "execute_server_injection"]) {
     assert.ok(capabilities.includes(name), name);
   }
@@ -65,6 +66,41 @@ export async function proveOfficialClient({panelSessionId, page, tool, wait, app
   await tool("finish_agent_document", {panelSessionId, token: draft.token});
   console.log("Official-client listener, Local Injection, retained Local Evidence and app update passed.");
 
+  const search = await tool("query_command_rows", {panelSessionId, pageEpoch, within: "page", projection: "local-effective",
+    fieldPredicates: [{field: "modelValues", path: ["messageId"], op: "eq", value: "site-agent"}],
+    fields: ["modelValues.messageText"], compact: true});
+  assert.equal(search.total, 1);
+  const [row] = search.rows;
+  assert.equal(row.target.scopeId, scope.scopeId);
+  assert.equal(row.target.key, document.key);
+  assert.equal(row.fields[0].value, text);
+  const selected = {panelSessionId, pageEpoch, subscription: row.target.subscriptionId, itemPosition: 1,
+    projection: "local-effective", key: row.target.key, fields: ["modelValues.messageText"], compact: true};
+  const old = await tool("query_command_state", {...selected, snapshot: true});
+  const patchedText = `${browser} guarded update`;
+  const patch = {panelSessionId, pageEpoch, scopeId: row.target.scopeId, key: row.target.key,
+    patch: {modelValues: {messageText: patchedText}},
+    ifRow: {intervalId: old.boundary.intervalId, sequence: old.presence.provenance.sequence}};
+  const condition = {field: "modelValues", path: ["messageText"], op: "eq"};
+  const blocked = await tool("prepare_local_injection", {...patch, ifMatches: [{...condition, value: "stale"}]}, true);
+  assert.equal(blocked.error.code, "PRECONDITION_FAILED");
+  assert.equal(blocked.error.recovery.thisCallDelivered, false);
+  const ready = await tool("prepare_local_injection", {...patch, ifMatches: [{...condition, value: text}], maxBytes: 65536});
+  // A scope-authored patch retains the Lightstreamer field's encoded text.
+  assert.equal(JSON.parse(ready.local.draft.document.fields.modelValues).messageText, patchedText);
+  assert.equal(ready.local.draft.ready, true);
+  await tool("execute_local_injection", {panelSessionId, token: ready.token, requestId: "site-patch"});
+  const checked = await tool("wait_for_operation", {panelSessionId, requestId: "site-patch", timeoutMs: 10000,
+    expect: {field: "modelValues.messageText", equals: patchedText, stableForMs: 100}});
+  assert.equal(checked.verification.status, "STABLE", JSON.stringify(checked.verification));
+  const diff = await tool("query_command_state", {...selected, compareTo: old.snapshotId});
+  assert.equal(diff.comparison.status, "CHANGED");
+  assert.equal(diff.comparison.changes[0].before, text);
+  assert.equal(diff.comparison.changes[0].after, patchedText);
+  await wait(async () => await message() === patchedText && await count() === baseline + 2, "the guarded update in the app");
+  await tool("finish_agent_document", {panelSessionId, token: ready.token});
+  console.log("Current COMMAND search, guard rejection, patch, verification, comparison and app update passed.");
+
   const update = structuredClone(document);
   const scenarioText = `${browser} website Scenario Step`;
   update.command = update.fields.command = "UPDATE";
@@ -83,7 +119,7 @@ export async function proveOfficialClient({panelSessionId, page, tool, wait, app
   await tool("control_scenario", step);
   const trace = (offset = 0) => tool("get_scenario_trace", {panelSessionId, offset, maxBytes: 65536});
   await wait(async () => (await trace()).phase === "paused", "the Scenario to pause after one Step");
-  await wait(async () => await message() === scenarioText && await count() === baseline + 2, "one Scenario update in the app");
+  await wait(async () => await message() === scenarioText && await count() === baseline + 3, "one Scenario update in the app");
   await tool("control_scenario", {...step, requestId: "site-checkpoint"});
   await wait(async () => (await trace()).phase === "complete", "the Scenario Checkpoint");
   let progress = await trace();
@@ -102,19 +138,19 @@ export async function proveOfficialClient({panelSessionId, page, tool, wait, app
   await discard("Please discard");
   assert.equal((await tool("recover_server_injection", rejected)).state, "aborted");
   await tool("execute_server_injection", {...rejected, token: unused.token}, true);
-  assert.equal(await count(), baseline + 2, "Discarding prevents delivery.");
+  assert.equal(await count(), baseline + 3, "Discarding prevents delivery.");
   const server = await tool("prepare_server_injection", {...draftMessage, requestId: "site-send", message: body});
   assert.equal(server.approvalRequired, true);
   const request = {panelSessionId, requestId: "site-send", token: server.token};
   const denied = await tool("execute_server_injection", request, true);
   assert.equal(denied.error.code, "HUMAN_APPROVAL_REQUIRED");
   await approve(body);
-  assert.equal(await count(), baseline + 2, "Approving a message does not send it.");
+  assert.equal(await count(), baseline + 3, "Approving a message does not send it.");
   const sent = await tool("execute_server_injection", request);
   assert.equal(sent.state, "complete");
   assert.equal(sent.outcome.status, "processed");
   assert.deepEqual(await tool("execute_server_injection", request), sent);
-  await wait(async () => await message() === body && await count() === baseline + 3, "one reviewed Client Message in the app");
+  await wait(async () => await message() === body && await count() === baseline + 4, "one reviewed Client Message in the app");
   const recovered = await tool("recover_server_injection", {panelSessionId, requestId: request.requestId});
   assert.deepEqual(recovered.outcome, sent.outcome);
   console.log("Reviewed Server Injection was blocked before approval and reached the fixture exactly once.");

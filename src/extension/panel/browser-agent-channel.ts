@@ -1,17 +1,13 @@
 import { createAgentRouter } from "../../agent/router";
+import { isAgentPreconditionFailure } from "../../agent/tool-result";
 import type { BrowserChannel } from "../../agent/browser-channel";
 import type { Message } from "../../agent/protocol";
 import { createBrowserTools } from "./browser-agent-tools";
 
 export type BrowserTools = ReturnType<typeof createBrowserTools>;
 
-function exposeInPanel(tools: BrowserTools) {
-  Object.defineProperty(window, "lightstreamerWorkbench", { value: tools, configurable: true });
-  return () => { Reflect.deleteProperty(window, "lightstreamerWorkbench"); };
-}
-
 /** One session and one browser agent share the existing router in memory. */
-export function createBrowserAgentChannel(expose: (tools: BrowserTools) => () => void = exposeInPanel): BrowserChannel {
+export function createBrowserAgentChannel(expose: (tools: BrowserTools) => () => void): BrowserChannel {
   const router = createAgentRouter();
   let closed = false;
   let panel: ReturnType<typeof router.join> | undefined;
@@ -38,7 +34,12 @@ export function createBrowserAgentChannel(expose: (tools: BrowserTools) => () =>
         if (agent) { agent.receive(request); return; }
         // Normalize optional fields for JSON serialization and avoid
         // sharing mutable panel objects with the browser automation client.
-        agent = router.join({ send: reply => accept(JSON.parse(JSON.stringify(reply))), close }, request);
+        agent = router.join({ send: reply => {
+          // Keep the private, frozen pre-dispatch error until the tool client
+          // formats it. A JSON copy would lose its trusted origin.
+          if (isAgentPreconditionFailure(reply.error)) accept({ id: reply.id, error: reply.error });
+          else accept(JSON.parse(JSON.stringify(reply)));
+        }, close }, request);
       },
       close
     });

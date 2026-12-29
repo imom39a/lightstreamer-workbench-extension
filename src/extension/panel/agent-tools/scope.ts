@@ -70,7 +70,12 @@ export function createScopeHandlers(context: AgentServiceContext): AgentToolHand
       const active = search;
       let size = active.size;
       let result = searchScopes(active.index, active.text, { offset: saved?.offset ?? 0, limit: size });
-      const response = () => ({ snapshot: active.snapshot, boundary: "ALL_STRUCTURAL_TOPOLOGY", match: "CASE_INSENSITIVE_SUBSTRING", text: active.text, kind: active.kind, parentScopeId: active.parentScopeId, total: result.total, offset: result.offset, nextCursor: result.hasNext ? "00000000-0000-0000-0000-000000000000" : null, scopes: result.matches.map(({ node, path, ancestorIds, matchedFields }) => ({ scopeId: node.id, kind: node.kind, label: node.label, detail: node.detail, lifecycle: node.lifecycle, retired: node.retired, path, ancestorIds, matchedFields })) });
+      const response = () => ({ snapshot: active.snapshot, boundary: "ALL_STRUCTURAL_TOPOLOGY", match: "CASE_INSENSITIVE_SUBSTRING", text: active.text, kind: active.kind, parentScopeId: active.parentScopeId, total: result.total, offset: result.offset, nextCursor: result.hasNext ? "00000000-0000-0000-0000-000000000000" : null,
+        scopes: result.matches.map(({ node, path, ancestorIds, matchedFields }) => ({
+          scopeId: node.id, kind: node.kind, label: node.label, detail: node.detail, lifecycle: node.lifecycle,
+          retired: node.retired, path, ancestorIds, matchedFields,
+          ...(node.subscriptionId !== undefined ? { subscriptionId: node.subscriptionId } : {})
+        })) });
       while (agentToolResultBytes(response()) > active.maxBytes) {
         if (size <= 1) throw new Error("RESULT_BUDGET_EXCEEDED: One Scope match exceeds maxBytes. Narrow search or start fresh without cursor to change options.");
         size = Math.max(1, Math.floor(size / 2));

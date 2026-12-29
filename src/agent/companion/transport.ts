@@ -173,7 +173,7 @@ export async function runNative(directory: string, validateCaller: () => void = 
   }
 }
 
-async function selectHost(directory: string, signal: AbortSignal, sockets: Set<Socket>) {
+async function selectHost(directory: string, signal: AbortSignal, sockets: Set<Socket>, pruneStale: boolean) {
   privateDirectory(directory);
   let selected;
   for (const entry of readdirSync(directory)) {
@@ -198,6 +198,7 @@ async function selectHost(directory: string, signal: AbortSignal, sockets: Set<S
       await once(socket, "connect", { signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) });
     } catch (error) {
       if (!["ENOENT", "ECONNREFUSED"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      if (!pruneStale) continue;
       remove(marker);
       if (process.getuid) {
         const stale = lstatSync(path, { throwIfNoEntry: false });
@@ -222,7 +223,7 @@ async function selectHost(directory: string, signal: AbortSignal, sockets: Set<S
 }
 
 /** An MCP client cannot silently move tab IDs between browser profiles. */
-export function createTransport(directory: string) {
+export function createTransport(directory: string, { pruneStale = true } = {}) {
   const regular = new Set<AbortController>();
   const urgent = new Set<AbortController>();
   let pinned: string | undefined;
@@ -239,7 +240,7 @@ export function createTransport(directory: string) {
     let dispatched = false;
     try {
       cancelled.throwIfAborted();
-      const host = await selectHost(directory, cancelled, sockets);
+      const host = await selectHost(directory, cancelled, sockets, pruneStale);
       cancelled.throwIfAborted();
       if (pinned && host.instance !== pinned && name !== "list_authorized_tabs") {
         throw new Error("ACCESS_REVOKED: Browser connection changed. Reconnect with list_authorized_tabs and verify the tab and origin again.");

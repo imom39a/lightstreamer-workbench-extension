@@ -6,12 +6,12 @@ Canonical policy URL: https://imom39a.github.io/lightstreamer-workbench-extensio
 
 ## Builds covered
 
-- **Repository candidate with the Usage analytics control:** configured builds collect the limited product-usage data described below. The current repository candidate is not a statement about the version available in the Chrome Web Store.
+- **December 29, 2026 release candidate** covers Workbench 2.3.0 and the optional Node companion 0.3.0. Configured builds collect the limited product-usage data described below. Check the relevant store and npm for availability.
 - **Chrome Web Store builds:** features and analytics behavior depend on the installed version. Check Chrome extension details and the release notes for its version. Do not infer Store availability from this repository candidate.
 - **Firefox builds:** version 2.0.9 and later target desktop Firefox 140 and later. Check Mozilla Add-ons and the installed version for availability. Private browsing is disabled for the first Firefox release.
 - **Public website:** static pages with one analytics script on the official GitHub Pages origin. It measures page visits with a separate Google Analytics 4 web stream. It has no advertising, account sign-in, or remote error logging.
 
-The repository candidate also captures inspected-page Client Messages and implements deliberate Server Injection. This candidate is not a statement that the Chrome Web Store package has been published.
+The 2.3.0 candidate uses the same browser permissions, website access and analytics controls as 2.2.0. It adds optional read-only sharing of an open panel's history through the toolbar.
 
 ## Why the stores list sensitive data
 
@@ -22,7 +22,7 @@ Workbench captures application field values, COMMAND keys, and Client Messages. 
 | Data path | Information handled | Destination |
 | --- | --- | --- |
 | Capture and inspection | Lightstreamer application data, runtime details, and server addresses | Temporary Event History in the browser; deliberate local exports or copies |
-| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agents in 2.1.0 and later, or a local MCP client in 2.2.0 and in 2.0.x builds that support it. Requested data may reach its model provider |
+| Agent access | Requested Evidence and the inspected page's origin and path, with the redaction limits described below | Browser agents from 2.1.0 onward. Local MCP clients from 2.2.0 onward and in some 2.0.x builds. Requested data may reach the agent's model provider |
 | Extension usage analytics | Fixed Workbench feature names, foreground engagement time, coarse outcomes, version, event time, and a random installation identifier | Google Analytics while analytics is enabled |
 
 The web-history or browsing-activity disclosure includes inspected-page URLs. Workbench does not request access to the browser's history database. It does not request device-location access; location information can occur inside captured application values.
@@ -70,10 +70,11 @@ Workbench does not send captured Evidence to the maintainers or an analytics ser
 
 ### Agent access
 
-**Workbench 2.2.0.** The Node MCP companion connects through
+**Workbench 2.2.0 and later.** The Node MCP companion connects through
 the browser's `nativeMessaging` permission. Setup registers a local host
 for the selected browser, user account and extension ID. Website grants
-from 2.1.0 are discarded. After you allow a website, the extension can
+from 2.1.0 are discarded. Grants from 2.2.0 carry over to 2.3.0.
+After you allow a website, the extension can
 start that host on demand and at browser startup. Revoking the last grant
 disconnects it. Local programs running under your user account can request
 the same website tools, including Local Injection. Use only a trusted account
@@ -84,9 +85,12 @@ and the local MCP client over a Unix socket or Windows named pipe.
 Setup stores the program, launcher, registration and installation record
 locally. An active host writes a temporary key file for local communication.
 A crash may leave this file behind. The companion does not save Evidence
-or listen on a network port. The agent may retain results.
+or listen on a network port. The agent may retain results. Companion
+0.3.0 adds an optional local connection check. It can report the number
+of authorized tabs without displaying their addresses or starting Capture.
 
-**Workbench 2.1.0 and later.** Website and panel access start off. Only use
+**Workbench 2.1.0 and later.** New installations start with website and
+panel access off. Only use
 a trusted agent. Direct access uses an agent's existing browser debugging access.
 A grant does not identify an individual agent. A debugger may also have
 independent access to browser data and controls. Revoking access in Workbench
@@ -107,17 +111,38 @@ tab closure or background restart ends the session. **Revoke access**
 ends all website sessions for the origin and removes the grant. Use
 **Authorized websites** to manage grants for closed sites.
 
-**Agent access → Use browser agent** separately shares the current DevTools
-panel's investigation with a debugger that can access its extension frame.
+**Workbench 2.3.0 candidate.** The DevTools panel header shows agent status.
+Panel history stays private unless you choose **Share panel history…** in the
+toolbar for the same tab during an active website session and confirm
+**Share history**. This gives read-only access to the panel's retained
+and incoming Evidence. That can include earlier pages and other websites
+you inspected in this panel, even if you did not allow those origins for
+website sessions. Agents can also inspect runtime Scope, derived COMMAND
+state and diagnostics. The read-only ID cannot access Drafts, control
+Scenarios or perform Injection. Review the full history before sharing.
+
+Agents using the extension background and local programs under your account
+using the Node companion can read this data. Requested data may reach a
+model provider. **Stop sharing** removes that access and keeps the panel
+and website session running. Closing the panel, navigating to a new
+document or ending the website session also ends sharing. Access ends for
+future requests. A recipient can retain data already received.
+
+Website sessions allow inspection and Local Injection. This includes
+filtering fields inside encoded JSON, comparing COMMAND rows, preparing
+conditional changes and checking captured updates after delivery. Results
+can include the actual field value and the source of a later change.
+Application listeners can trigger actions. An agent can prepare Server Injection. A person must
+review the exact Client Message, target and send arguments in the toolbar
+popup. Approval allows one send. Revoking access cannot undo a completed action.
+
+**Workbench 2.1.0 and 2.2.0.** **Agent access → Use browser agent** separately
+shares the DevTools panel with a debugger that can access its extension frame.
 **Turn agent access off** removes the panel API, invalidates pending
 approvals and pauses agent Scenarios. Closing the panel ends its session.
-Neither action changes website grants.
-
-Both routes allow inspection and Local Injection. Application listeners
-can trigger actions. An agent can prepare Server Injection. A person must
-review the exact Client Message, target and send arguments in the toolbar
-popup for a website session or in the panel for a shared investigation.
-Approval allows one send. Revoking access cannot undo a completed action.
+Neither action changes website grants. This separate panel route supports
+Local Injection and requires approval of each Client Message in the panel.
+The 2.2.0 companion cannot use this route.
 
 An agent can request retained Evidence, runtime Scope, diagnostics and
 Draft or Scenario outcomes. Requested data may reach its model provider

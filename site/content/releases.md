@@ -1,10 +1,28 @@
+## Workbench 2.3.0 and MCP companion 0.3.0
+
+**December 29, 2026.** Check the version installed in your browser before updating. Store and npm releases can arrive at different times. **Keep Workbench 2.2.0 with [companion 0.2.0]({{site}}docs/agent-access/#workbench-220)** while your store offers 2.2.0.
+
+### What changed
+
+- [Find live COMMAND rows]({{site}}docs/command-state/#search-across-subscriptions-with-an-agent) across Subscriptions with key fragments and typed field filters. Select nested JSON values or go directly from a Subscription ID and item position to a key.
+- Compare selected fields before and after an action. Compact results keep the observation boundary and field certainty. [Evidence queries]({{github}}/blob/main/docs/agent-reads.md#command-and-evidence-shortcuts) can also select nested scalars.
+- [Prepare a Local Injection patch]({{site}}docs/local-injection/#test-a-command-row-with-an-agent) only when the row or expected fields still match. Check for later server writes and verify whether an observed value stays stable.
+- [Share panel history]({{site}}docs/agent-access/#share-an-existing-panel) from the toolbar for read-only investigation. This can expose retained Evidence from earlier websites. Website permission alone keeps the panel private. Each agent-prepared [Client Message]({{site}}docs/server-injection/#review-an-agent-request) still needs your approval.
+- Run [doctor]({{site}}docs/agent-access/#connection-diagnostics) to check Native Messaging registration, versions and the browser connection without starting Capture.
+
+### Upgrade together
+
+Once Workbench 2.3.0 is installed and companion 0.3.0 is available on [npm](https://www.npmjs.com/package/lightstreamer-workbench-agent), run setup with Node.js 22.12.0 or later.
+
+{{browser-commands}}
+
+Replace the Workbench entry in [your agent]({{site}}docs/agent-access/#choose-your-agent), reconnect and check website access in the toolbar.
+
 ## Workbench 2.2.0 and MCP companion 0.2.0
 
 **December 29, 2026.** Workbench 2.2.0 is available from the [Chrome Web Store]({{store}}) and [Mozilla Add-ons for desktop Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). Firefox was published on December 28.
 
-The [Node companion]({{site}}docs/agent-access/) is available on [npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.2.0). Run setup once with Node.js 22.12 or later. Choose your browser.
-
-{{browser-commands}}
+The [Node companion]({{site}}docs/agent-access/) is available on [npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.2.0). [Use the 2.2.0 setup commands]({{site}}docs/agent-access/#workbench-220).
 
 [Connect your agent]({{site}}docs/agent-access/#choose-your-agent) and allow previously approved websites again from the toolbar. The new `nativeMessaging` permission lets the browser communicate with the local companion. Other programs running as your user can access allowed websites. Revoke the last grant to disconnect the companion.
 

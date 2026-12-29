@@ -1,6 +1,6 @@
 import type { BrowserChannel } from "./browser-channel";
 import { AGENT_RESPONSE_CONTRACT, agentTimeoutCode, isReservedAgentCall, validateAgentCall } from "./protocol";
-import { agentToolFailure, agentToolResult, agentToolResultBytes } from "./tool-result";
+import { agentToolFailure, agentToolResult, agentToolResultBytes, isAgentPreconditionFailure } from "./tool-result";
 
 const cursorReads = new Set(["search_scope", "query_evidence", "search_evidence", "summarize_evidence", "query_command_rows"]);
 const consequential = new Set(["execute_local_injection", "execute_server_injection", "control_scenario"]);
@@ -13,7 +13,8 @@ export function createAgentToolClient(channel: BrowserChannel) {
   let closed: Error | undefined;
   channel.onMessage(message => {
     if (typeof message.id !== "string") return;
-    const error = typeof message.error === "string" ? new Error(message.error) : undefined;
+    const error = isAgentPreconditionFailure(message.error) ? message.error
+      : typeof message.error === "string" ? new Error(message.error) : undefined;
     pending.get(message.id)?.settle(error, message.result);
   });
   channel.onClose(() => {

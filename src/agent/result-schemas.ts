@@ -50,10 +50,12 @@ export function preciseAgentSuccess(name: string, identity: S, readPoint: S, ass
   const ref = obj({ intervalId: str, sequence: { ...count, minimum: 1 }, eventId: str });
   const settlement = { oneOf: [obj({ state: choice("not-created", "delivered-unretained") }), obj({ state: choice("committed"), reference: ref, identity: nullable(identity), limitation: str }, ["state", "reference", "identity"])] };
   const correlation = obj({ executionId: str, requestId: nullable(str), sourceEventId: nullable(str), scenarioId: str, runId: str, stepId: str, ordinal: count, injectionId: str, targetId: str }, ["executionId", "requestId", "sourceEventId"]);
+  const rowStatus = obj({ state: choice("at-injection", "server-updated", "server-removed", "inconclusive", "unavailable"),
+    sequence: count, fields: strings }, ["state"]);
   const receipt = { oneOf: [
     obj({ state: choice("pending"), requestId: str }, ["state", "requestId"]),
     obj({ state: choice("not-run"), validation: localDraft }),
-    obj({ state: choice("complete"), outcome: localOutcome, evidence: settlement, correlation }, ["state", "outcome", "evidence", "correlation"]),
+    obj({ state: choice("complete"), outcome: localOutcome, evidence: settlement, correlation, rowStatus }, ["state", "outcome", "evidence", "correlation"]),
     { oneOf: [obj({ requestId: str, state: choice("prepared", "approved", "pending", "aborted"), approvalRequired: choice(true), outcome: serverOutcome }, ["requestId", "state", "approvalRequired"]), obj({ requestId: str, state: choice("complete"), approvalRequired: choice(true), outcome: serverOutcome })] },
     controlReceipt,
     obj({ requestId: nullable(str), state: choice("unknown", "pending", "not-run", "complete", "prepared", "approved", "aborted"), outcome: { oneOf: [localOutcome, serverOutcome] }, evidence: settlement, detailsOmitted: str }, ["requestId", "state", "detailsOmitted"])
@@ -75,7 +77,10 @@ export function preciseAgentSuccess(name: string, identity: S, readPoint: S, ass
   }
   if (name === "execute_local_injection") return { oneOf: [receipt.oneOf[0], receipt.oneOf[1], receipt.oneOf[2], { ...receipt.oneOf[5], properties: { ...receipt.oneOf[5].properties, outcome: localOutcome } }] };
   if (name === "get_operation") return receipt;
-  if (name === "wait_for_operation") return obj({ status: choice("COMPLETE", "TIMED_OUT"), requestId: str, completionBoundary: choice("LOCAL_INJECTION_RECEIPT", "SCENARIO_CONTROL_RECEIPT"), operation: receipt });
+  if (name === "wait_for_operation") return obj({ status: choice("COMPLETE", "TIMED_OUT"), requestId: str, completionBoundary: choice("LOCAL_INJECTION_RECEIPT", "SCENARIO_CONTROL_RECEIPT"), operation: receipt,
+    verification: obj({ status: choice("STABLE", "REVERTED", "MISMATCH", "INCONCLUSIVE", "TIMED_OUT"), field: str, stableForMs: count,
+      actual: { oneOf: [str, num, bool, { type: "null" }] }, source: choice("server", "synthetic"), sequence: count, reason: str },
+    ["status", "field", "stableForMs"]) }, ["status", "requestId", "completionBoundary", "operation"]);
   if (name === "control_scenario") return controlReceipt;
   if (name === "finish_agent_document") return obj({ finished: choice(true) });
   if (name === "validate_agent_candidate") {

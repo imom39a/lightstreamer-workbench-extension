@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { createAgentConnection, type AgentConnection } from "./agent-connection";
+import { createPanelAgentStatus } from "./agent-status";
 import { createAnalyticsClient, type AnalyticsClient } from "../analytics/client";
 import { observeWorkbenchAnalytics } from "../analytics/observer";
 
@@ -63,7 +63,7 @@ export function mountWorkbenchPanel(
   let history: EventHistory | null = null;
   let runtime: WorkbenchRuntimeWithDiagnostics | null = null;
   let bridge: PanelBridgeConnection | null = null;
-  let agentConnection: AgentConnection | null = null;
+  let agentStatus: ReturnType<typeof createPanelAgentStatus> | null = null;
   let reactRoot: ReturnType<typeof createRoot> | null = null;
   const analytics = options.analytics ?? createAnalyticsClient();
   let analyticsObserver: ReturnType<typeof observeWorkbenchAnalytics> | null = null;
@@ -83,7 +83,7 @@ export function mountWorkbenchPanel(
       return;
     }
     disposed = true;
-    agentConnection?.dispose();
+    agentStatus?.dispose();
     analyticsObserver?.dispose();
     analytics.dispose();
     window.removeEventListener("message", onVisibilityMessage);
@@ -178,10 +178,11 @@ export function mountWorkbenchPanel(
     });
     analyticsObserver = observeWorkbenchAnalytics(runtime, analytics, window);
     const presentationRuntime = bindRuntime(runtime, analyticsObserver);
-    agentConnection = createAgentConnection(runtime, panelSessionId);
+    agentStatus = createPanelAgentStatus(runtime);
     reactRoot = createRoot(root);
-    reactRoot.render(<WorkbenchPanel runtime={presentationRuntime} analytics={analytics} agentConnection={agentConnection} />);
+    reactRoot.render(<WorkbenchPanel runtime={presentationRuntime} analytics={analytics} agentStatus={agentStatus} />);
     bridge = connectBridgeClient({
+      onAgentPort: agentStatus.attach,
       onStatusChange(status) {
         document.documentElement.dataset.lsewPanelBridgeStatus = status;
         runtime?.dispatch({ type: "set-capture-status", status });

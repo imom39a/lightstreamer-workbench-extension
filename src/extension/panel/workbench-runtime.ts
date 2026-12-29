@@ -984,7 +984,10 @@ class Runtime implements WorkbenchRuntime, WorkbenchDiagnosticsPort, WorkbenchAg
       || cached.topology !== topology || cached.captureStatus !== this.captureStatus) {
       const nodes = Object.freeze(structure.descriptors.map(descriptor => {
         const node = resolveScopeNode(topology, descriptor, null, this.captureStatus);
+        const subscriptionId = descriptor.locator.kind === "subscription"
+          ? locateScopeSubscription(topology, descriptor.locator)?.subscription.id : undefined;
         return Object.freeze({ id: node.id, kind: node.kind, label: node.label, parentId: node.parentId,
+          ...(subscriptionId !== undefined ? { subscriptionId } : {}),
           lifecycle: node.lifecycle, retired: node.retired, detail: node.detail });
       }));
       cached = this.agentScopeSearchNodesCache = { pageEpoch: this.currentPageEpoch, structureRevision: structure.revision,

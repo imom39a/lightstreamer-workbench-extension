@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { click, type CdpRequestClient, evaluateRequestByValue as evaluateByValue, waitForCondition } from "./chrome-extension-cdp";
-import { AGENT_TOOLS } from "../../src/agent/protocol";
+import { type CdpRequestClient, evaluateRequestByValue as evaluateByValue, waitForCondition } from "./chrome-extension-cdp";
+import { websiteTools } from "../../src/agent/website-tools";
 
 function assertAgentReplyBudget(name: string, args: Record<string, unknown>, reply: unknown) {
   // A continuation's chosen budget belongs to its panel-owned cursor. Every
@@ -10,42 +10,201 @@ function assertAgentReplyBudget(name: string, args: Record<string, unknown>, rep
   assert.ok(Buffer.byteLength(JSON.stringify(reply)) <= budget, `${name} respects its serialized browser agent budget`);
 }
 
-export async function enableBrowserAgent(panel: CdpRequestClient, page: CdpRequestClient) {
-  assert.equal(await evaluateByValue(panel, "typeof window.lightstreamerWorkbench"), "undefined");
-  await headerState(panel, "Off");
-  const label = await evaluateByValue<string>(panel, "document.querySelector('.workbench-react__agent-access').textContent.trim()");
-  await click(panel, "button", label);
-  await click(panel, "button", "Use browser agent");
-  await headerState(panel, "On");
-  await waitForCondition(panel, "typeof window.lightstreamerWorkbench?.callTool === 'function'", "private panel agent API");
+type Tool = (name: string, args?: Record<string, unknown>, error?: string) => Promise<any>;
+type AgentProof = {
+  panel: CdpRequestClient;
+  page: CdpRequestClient;
+  background: CdpRequestClient;
+  fixtureUrl: string;
+  official: boolean;
+  firefox?: boolean;
+  isolated?: <T>(expression: string) => Promise<T>;
+  toolbar(visit: (popup: CdpRequestClient, press: (label: string) => Promise<void>) => Promise<void>): Promise<void>;
+};
+
+function readReply(name: string, args: Record<string, unknown>, reply: any, error?: string) {
+  assertAgentReplyBudget(name, args, reply);
+  assert.equal(reply.content[0]?.type, "text");
+  const value = JSON.parse(reply.content[0].text);
+  assert.deepEqual(reply.structuredContent, Array.isArray(value) ? { items: value } : value);
+  if (error) {
+    assert.equal(reply.isError, true, name);
+    assert.equal(value.error.code, error, name);
+    assert.equal(value.error.automaticRetry, false);
+  } else assert.ok(!reply.isError, `${name}: ${reply.content[0].text}`);
+  return value;
+}
+
+async function header(panel: CdpRequestClient, label: string | null) {
+  await waitForCondition(panel, `(() => {
+    const root = document.querySelector(".workbench-react__operating");
+    if (!root) return false;
+    const badge = root.querySelector("[data-agent-status]");
+    return ${label === null ? '!badge && !/agent|panel history/i.test(root.innerText)' :
+      `badge?.textContent.trim() === ${JSON.stringify(label)} && badge.matches('span[role="status"]') && badge.getClientRects().length`};
+  })()`, label ?? "a header without agent controls");
+  assert.equal(await evaluateByValue(panel, "typeof window.lightstreamerWorkbench"), "undefined",
+    "The human panel never publishes an agent API.");
+}
+
+const shareLabel = "Share panel history…";
+const visibleButton = (text: string) => `[...document.querySelectorAll('button')].some(button =>
+  button.textContent.trim() === ${JSON.stringify(text)} && !button.disabled && button.getClientRects().length)`;
+
+async function requestFixtureSnapshot(page: CdpRequestClient) {
+  const count = await evaluateByValue<number>(page, "Number(document.querySelector('#update-count').textContent)");
+  await evaluateByValue(page, `(() => {
+    const { client, subscription } = window.LSEW_MUTATE_FIXTURE;
+    client.unsubscribe(subscription);
+    client.subscribe(subscription);
+  })()`);
+  await waitForCondition(page, `Number(document.querySelector('#update-count').textContent) === ${count + 1}`, "a fresh server snapshot");
+}
+
+/** Use the installed background tools and real toolbar. Only the human panel owns the old rows. */
+export async function proveBrowserAgent(proof: AgentProof) {
+  const { panel, page, background, fixtureUrl, firefox, isolated, toolbar, official } = proof;
+  const url = new URL(fixtureUrl);
+  assert.ok(url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname));
+  assert.equal(await evaluateByValue(page, "location.href"), url.href);
   assert.equal(await evaluateByValue(page, "typeof window.lightstreamerWorkbench"), "undefined");
-}
-
-function callBrowserTool(panel: CdpRequestClient, name: string, args: Record<string, unknown>) {
-  return evaluateByValue<any>(panel, `window.lightstreamerWorkbench.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
-}
-
-/** Verify the shipped panel against an official Lightstreamer application. */
-export async function proveAgentFixture(panel: CdpRequestClient, page: CdpRequestClient, options: { browser?: "chrome" | "firefox"; fixtureItem?: string; serverInjection?: boolean } = {}) {
-  const firefox = options.browser === "firefox";
-  const rawCall = (name: string, args: Record<string, unknown>) => callBrowserTool(panel, name, args);
-  const readReply = (name: string, args: Record<string, unknown>, reply: any) => {
-    assertAgentReplyBudget(name, args, reply);
-    const text = (reply.content as Array<{ type: string; text: string }>).filter(part => part.type === "text").map(part => part.text).join("\n");
-    assert.ok(!reply.isError, `${name}: ${text}`);
-    assert.ok(reply.structuredContent, `${name} provides structured browser agent output`);
-    return JSON.parse(text);
+  const tabId = await evaluateByValue<number>(panel, "chrome.devtools.inspectedWindow.tabId");
+  const target = { tabId, origin: url.origin };
+  const tabs = () => evaluateByValue(background,
+    "chrome.tabs.query({}).then(tabs => tabs.map(({id, active}) => ({id, active})))");
+  const before = await tabs();
+  const catalog = await evaluateByValue<Array<{ name: string }>>(background, "self.lightstreamerWorkbench.listTools()");
+  assert.deepEqual(catalog.map(tool => tool.name), websiteTools.map(tool => tool.name));
+  assert.ok(Buffer.byteLength(JSON.stringify(catalog)) <= 160 * 1024, "Browser tool schemas fit the catalog budget.");
+  const rawCall = (name: string, args: Record<string, unknown>) => evaluateByValue<any>(background,
+    `self.lightstreamerWorkbench.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
+  const call: Tool = async (name, args = {}, error) => readReply(name, args, await rawCall(name, args), error);
+  await header(panel, null);
+  await waitForCondition(panel, "document.body.innerText.includes('Capture RUNNING')", "the independent DevTools Capture");
+  if (official) {
+    assert.equal(url.pathname, "/mutate-reinject.html");
+    assert.equal(url.searchParams.get("capture"), "listener");
+    assert.equal(await evaluateByValue(page, "document.title"), "Mutate and Reinject Lightstreamer Fixture");
+    await waitForCondition(page, "Number(document.querySelector('#update-count').textContent) >= 1", "the initial official-client snapshot");
+    // Firefox opens DevTools after navigating. The first snapshot may have
+    // preceded attachment, so establish an explicit pre-grant read boundary.
+    if (firefox) await requestFixtureSnapshot(page);
+  }
+  assert.deepEqual(await call("list_authorized_tabs"), []);
+  assert.deepEqual(await call("list_panel_sessions"), []);
+  await toolbar(async (popup, press) => {
+    await press("Allow on this website");
+    await waitForCondition(popup, "document.querySelector('#status').textContent === 'Allowed'", "the website grant");
+    assert.equal(await evaluateByValue(popup, visibleButton(shareLabel)), false, "Sharing requires an active website session.");
+  });
+  await header(panel, "Agent access allowed");
+  assert.deepEqual(await call("list_authorized_tabs"), [target]);
+  assert.deepEqual(await call("list_panel_sessions"), [], "A website grant alone shares nothing.");
+  const websiteStart = await evaluateByValue<number>(page, "Date.now()");
+  const website = await call("start_session", target);
+  assert.equal(website.permission, "local");
+  const websiteId = website.panelSessionId;
+  await header(panel, "Agent session active");
+  assert.deepEqual(await call("list_panel_sessions"), [website]);
+  const serverInjection = url.searchParams.has("server-injection");
+  const fixtureItem = serverInjection ? "scenario.server-injection" : "scenario.mutate-reinject";
+  const oldRows = { within: "page", text: official ? fixtureItem : "cdp-same-tab-four", where: { kind: ["ITEM-UPDATE"] }, order: "OLDEST_FIRST", limit: 1 };
+  // On attachment, MAIN can emit the current COMMAND row as a *new*
+  // snapshot. Distinguish that fresh event from the earlier panel record.
+  const earlierRecord = async (id: string) => {
+    const { evidence } = await call("query_evidence", { panelSessionId: id, ...oldRows });
+    return evidence[0]?.timestamp < websiteStart;
   };
-  const call = async (name: string, args: Record<string, unknown> = {}) => readReply(name, args, await rawCall(name, args));
-  const sessions = await settle(() => call("list_panel_sessions"), sessions => sessions.length === 1);
-  await headerState(panel, "On");
-  assert.equal(sessions.length, 1);
-  const panelSessionId = sessions[0].panelSessionId;
+  assert.equal(await earlierRecord(websiteId), false, "The agent session cannot inherit pre-grant panel Evidence.");
+
+  const share = async () => {
+    await toolbar(async (popup, press) => {
+      await press(shareLabel);
+      await waitForCondition(popup, visibleButton("Share history"), "explicit panel sharing confirmation");
+      assert.deepEqual(await call("list_panel_sessions"), [website], "Opening the confirmation grants nothing.");
+      await press("Share history");
+      await waitForCondition(popup, visibleButton("Stop sharing"), "the toolbar to acknowledge sharing");
+    });
+    await header(panel, "Panel history shared");
+    const sessions = await call("list_panel_sessions");
+    assert.equal(sessions.length, 2);
+    assert.deepEqual(sessions.find((entry: any) => entry.permission === "local"), website);
+    assert.deepEqual(await call("list_sessions"), [website]);
+    const history = sessions.find((entry: any) => entry.permission === "read");
+    assert.equal(history.tabId, tabId);
+    assert.equal(history.origin, url.origin);
+    assert.equal(history.extensionOrigin, await evaluateByValue(panel, "location.origin"));
+    assert.ok(history.panelSessionId && history.panelSessionId !== websiteId);
+    return history.panelSessionId as string;
+  };
+  const panelSessionId = await share();
+  const status = await call("get_status", { panelSessionId });
+  assert.deepEqual(status.inspectedPage, { ...(firefox ? { browser: "firefox", browserTabId: tabId } : { chromeTabId: tabId }), urlWithoutQuery: url.origin + url.pathname });
+  assert.equal(status.permission, "read");
+  assert.equal(status.readContract.version, 2);
+  assert.ok(status.capabilities.includes("query_evidence"));
+  for (const name of ["stop_session", "prepare_local_injection", "execute_local_injection", "execute_server_injection", "control_scenario"]) {
+    assert.ok(!status.capabilities.includes(name));
+    await call(name, { panelSessionId }, "ACCESS_REVOKED");
+  }
+  await call("get_status", { panelSessionId, extra: true }, "INVALID_ARGUMENT");
+  await call("get_status", { panelSessionId: "different-session" }, "ACCESS_REVOKED");
+  assert.equal(status.history.lastCoherentQuery, undefined, "Status never exposes the panel's cached Evidence query.");
+  if (isolated) {
+    const discovery = await isolated<any>('globalThis.lightstreamerWorkbench.callTool("list_panel_sessions", {})');
+    assert.deepEqual(discovery.structuredContent.items, [website], "The content script has no panel discovery.");
+    const denied = await isolated<any>(`globalThis.lightstreamerWorkbench.callTool("get_status", ${JSON.stringify({ panelSessionId })})`);
+    assert.equal(denied.structuredContent.error.code, "ACCESS_REVOKED");
+  }
+  if (official) {
+    await settle(() => earlierRecord(panelSessionId), observed => observed);
+  } else await verifyRetainedEvidence(call, panelSessionId, status);
+  assert.equal(await earlierRecord(websiteId), false, "Reading a shared history does not copy Evidence into the website session.");
+  await toolbar(async (popup, press) => {
+    await press("Stop sharing");
+    await waitForCondition(popup, visibleButton(shareLabel), "the toolbar to revoke panel sharing");
+  });
+  await header(panel, "Agent session active");
+  assert.deepEqual(await call("list_panel_sessions"), [website]);
+  await call("get_status", { panelSessionId }, "ACCESS_REVOKED");
+  assert.equal((await call("get_status", { panelSessionId: websiteId })).permission, "local");
+  if (official) await proveAgentFixture(proof, websiteId, fixtureItem, serverInjection, call, rawCall);
+
+  const fresh = await share();
+  assert.notEqual(fresh, panelSessionId, "A new share cannot restore an old handle.");
+  await call("get_status", { panelSessionId }, "ACCESS_REVOKED");
+  assert.ok(await earlierRecord(fresh), "Re-sharing restores read access to the earlier panel record.");
+  await call("stop_session", { panelSessionId: websiteId });
+  await header(panel, "Agent access allowed");
+  assert.deepEqual(await call("list_panel_sessions"), []);
+  await call("get_status", { panelSessionId: fresh }, "ACCESS_REVOKED");
+  await toolbar(async (popup, press) => {
+    await press("Revoke access");
+    await press("Confirm revocation");
+    await waitForCondition(popup, "document.querySelector('#status').textContent === 'Not allowed'", "website permission revocation");
+  });
+  await header(panel, null);
+  assert.deepEqual(await call("list_authorized_tabs"), []);
+  assert.deepEqual(await tabs(), before, "Sharing keeps the same inspected tab active without opening a tab.");
+  assert.equal(await evaluateByValue(page, "typeof window.lightstreamerWorkbench"), "undefined");
+  console.log("Toolbar sharing passed. Verified separate histories, read-only panel access, fresh grants and revocation.");
+}
+
+/** The dedicated website session owns every agent Draft, Run and reviewed send. */
+async function proveAgentFixture(
+  { panel, background, page, toolbar, firefox }: AgentProof, panelSessionId: string,
+  fixtureItem: string, serverInjection: boolean, call: Tool, rawCall: (name: string, args: Record<string, unknown>) => Promise<any>
+) {
+  // Re-subscribe only in this owned official-client fixture. Its first
+  // snapshot belongs to the earlier panel, not the new website session.
+  await requestFixtureSnapshot(page);
+  await settle(() => call("query_evidence", { panelSessionId, within: "page", where: { kind: ["ITEM-UPDATE"], provenance: ["SERVER"] }, limit: 1 }),
+    result => result.totals.matching > 0);
   const status = await call("get_status", { panelSessionId });
   assert.equal(status.history.lastCoherentQuery, undefined, "Status never exposes the panel's cached Evidence query.");
   const pageUrl = await evaluateByValue<string>(page, "location.origin + location.pathname");
   assert.equal(status.inspectedPage.urlWithoutQuery, pageUrl);
-  assert.equal(status.permission, "local", "A normal connection grants inspection and Local Injection without settings.");
+  assert.equal(status.permission, "local", "Website sessions support Local Injection independently of the human panel.");
   assert.ok(status.capabilities.includes("search_evidence") && status.capabilities.includes("search_scope"));
   assert.ok(status.capabilities.includes("query_command_state") && status.capabilities.includes("wait_for_operation"));
   if (firefox) {
@@ -53,7 +212,6 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
     assert.equal(typeof status.inspectedPage.browserTabId, "number");
     assert.equal(status.inspectedPage.chromeTabId, undefined);
   }
-  const fixtureItem = options.fixtureItem ?? "scenario.mutate-reinject";
   const scopeSearch = await call("search_scope", { panelSessionId, text: fixtureItem.toUpperCase(), limit: 100 });
   assert.ok(scopeSearch.scopes.some((entry: any) => entry.kind === "item" && entry.label === `${fixtureItem} · #1`), `browser agent Scope search finds the exact named, positional item regardless of tree expansion: ${JSON.stringify(scopeSearch)}`);
   const evidenceSearch = await call("search_evidence", { panelSessionId, within: "page", text: fixtureItem.toUpperCase(), limit: 1, includePayload: true, maxBytes: 65536 });
@@ -139,16 +297,16 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
     { facet: "provenance", polarity: "include", type: "enum", value: "LOCAL" },
     { facet: "key", polarity: "include", type: "string", value: "agent-browser.TICKER" }
   ] } };
-  // Marionette serializes commands. Start the wait in the private panel frame
-  // before the mutation, then await it separately to avoid blocking delivery.
-  await evaluateByValue(panel, `(window.__workbenchObservation = window.lightstreamerWorkbench.callTool("wait_for_evidence", ${JSON.stringify(observationArgs)}), true)`);
+  // Marionette serializes commands. Start the wait on the browser background
+  // before the mutation and collect its result separately.
+  await evaluateByValue(background, `(self.__workbenchObservation = self.lightstreamerWorkbench.callTool("wait_for_evidence", ${JSON.stringify(observationArgs)}), true)`);
   await call("execute_local_injection", request); await call("execute_local_injection", request);
-  const receipt = call("wait_for_operation", { panelSessionId, requestId: request.requestId, timeoutMs: 10000 });
-  const observation = readReply("wait_for_evidence", observationArgs, await evaluateByValue(panel, "window.__workbenchObservation"));
-  await evaluateByValue(panel, "delete window.__workbenchObservation");
+  const receipt = await call("wait_for_operation", { panelSessionId, requestId: request.requestId, timeoutMs: 10000 });
+  const observation = readReply("wait_for_evidence", observationArgs, await evaluateByValue(background, "self.__workbenchObservation"));
+  await evaluateByValue(background, "delete self.__workbenchObservation");
   assert.equal(observation.status, "MATCHED", "Observation sees the correlated Local Evidence without blocking execution.");
   await waitForCondition(page, `document.querySelector('#message-text').textContent === 'Agent Local Injection' && Number(document.querySelector('#update-count').textContent) === ${baselineCount + 1}`, "one browser agent injection reaches the official-client app exactly once");
-  assert.deepEqual(await receipt, {
+  assert.deepEqual(receipt, {
     status: "COMPLETE", requestId: request.requestId, completionBoundary: "LOCAL_INJECTION_RECEIPT",
     operation: await call("get_operation", { panelSessionId, requestId: request.requestId })
   });
@@ -179,30 +337,18 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
   assert.equal((await call("validate_agent_candidate", { panelSessionId, pageEpoch: status.pageEpoch, members })).valid, true);
   const scenario = await call("prepare_scenario", { panelSessionId, pageEpoch: status.pageEpoch, members });
   assert.equal(scenario.scenario.phase, "review", JSON.stringify(scenario));
-  await waitForCondition(panel, `document.querySelectorAll('[aria-label="Ordered Scenario Steps"] ol li').length === 3 && document.querySelector('[aria-label="Step 1 reviewed JSON"]')?.textContent.includes('Agent Scenario first')`, "agent-prepared Scenario projects the explicit queue and one focused reviewed document");
-  assert.equal(await evaluateByValue(panel, `document.querySelectorAll('[aria-label="Focused Scenario member"] article').length`), 1, "Only one focused Step document is mounted for a multi-member browser agent Scenario.");
-  assert.ok(await evaluateByValue(panel, `document.querySelector('[aria-label="Focused Scenario member"]').textContent.includes(${JSON.stringify(source.identity.eventId)})`), "Focused Step retains the captured Source identity separately from its amended Draft.");
-  // Human focus is presentation state, so opening the second Step must retain
-  // the reviewed execution plan/token and must not alter the next Run ordinal.
-  const queueToggleVisible = await evaluateByValue<boolean>(panel, `[...document.querySelectorAll("button")].some(button => button.textContent.trim() === "Scenario queue" && button.getBoundingClientRect().width > 0)`);
-  if (queueToggleVisible) await click(panel, "button", "Scenario queue");
-  const secondStepLabel = await evaluateByValue<string>(panel, `document.querySelector('[aria-label="Ordered Scenario Steps"] ol li:nth-child(2) button').textContent.trim()`);
-  await click(panel, '[aria-label="Ordered Scenario Steps"] ol li:nth-child(2) button', secondStepLabel);
-  await waitForCondition(panel, `document.querySelector('[aria-label="Step 2 reviewed JSON"]')?.textContent.includes('Agent Scenario second')`, "human opens the second agent-prepared reviewed Step");
-  const projection = () => evaluateByValue<string>(panel, `JSON.stringify({
-    focused: document.querySelector('[aria-label="Ordered Scenario Steps"] button[aria-pressed="true"]')?.textContent,
-    document: document.querySelector('[aria-label="Step 2 reviewed JSON"]')?.textContent,
-    captureSearch: document.querySelector('[aria-label="Search captured updates"]')?.value,
-    captureOperation: document.querySelector('[aria-label="Captured operation"]')?.value,
-    captureSelection: [...document.querySelectorAll('[aria-label="Scenario captured updates"] input[type="checkbox"]')].map(input => [input.getAttribute('aria-label'), input.checked]),
-    queueScroll: document.querySelector('[aria-label="Ordered Scenario Steps"] ol')?.scrollTop
+  const humanInvestigation = () => evaluateByValue<{editor: boolean}>(panel, `({
+    selected: [...document.querySelectorAll('[aria-selected="true"]')].map(node => node.id),
+    editor: Boolean(document.querySelector('[aria-label="Ordered Scenario Steps"],[aria-label="Focused Scenario member"]')),
+    find: document.querySelector('input[type="search"]')?.value
   })`);
-  const projectionBefore = await projection();
+  const projectionBefore = await humanInvestigation();
+  assert.equal(projectionBefore.editor, false, "The website Scenario never enters the human panel.");
   await call("get_scenario_trace", { panelSessionId, limit: 1 });
   const independentRead = await call("query_evidence", { panelSessionId, scopeId: liveItem.scopeId, limit: 1 });
   if (independentRead.nextCursor) await call("query_evidence", { panelSessionId, cursor: independentRead.nextCursor });
   await call("search_evidence", { panelSessionId, scopeId: liveItem.scopeId, text: "scenario", limit: 1 });
-  assert.equal(await projection(), projectionBefore, "Agent reads preserve human capture controls, focused queue member and reviewed Draft.");
+  assert.deepEqual(await humanInvestigation(), projectionBefore, "Agent reads preserve the independent human investigation.");
   for (const [ordinal, message] of [[1, "Agent Scenario first"], [2, "Agent Scenario second"]] as const) {
     const command = { panelSessionId, runId: scenario.scenario.run.id, requestId: `browser-step-${ordinal}`, action: "step" };
     await call("control_scenario", command); await call("control_scenario", command);
@@ -220,7 +366,7 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
   await call("finish_agent_document", { panelSessionId, token: scenario.token });
   const after = await call("query_evidence", { panelSessionId, scopeId: liveItem.scopeId, where: { provenance: ["LOCAL"] }, limit: 10, includePayload: true, maxBytes: 65536 });
   assert.ok(after.evidence.some((row: any) => row.payload?.synthetic), "Agent can read marked Local Evidence after commit.");
-  if (options.serverInjection) {
+  if (serverInjection) {
     // This is a disposable fixture's approval UI, never a production panel.
     const message = "Reviewed agent Client Message";
     const requestId = "agent-server-proof";
@@ -231,9 +377,11 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
     const denied = await rawCall("execute_server_injection", args);
     assert.equal((denied.structuredContent as any)?.error?.code,"HUMAN_APPROVAL_REQUIRED");
     assert.equal(await evaluateByValue(page,"Number(document.querySelector('#update-count').textContent)"),beforeSend);
-    await click(panel,"button","Review Client Message");
-    await waitForCondition(panel,`document.querySelector('[aria-label="Reviewed Server Injection"] pre')?.textContent === ${JSON.stringify(message)}`,"exact reviewed Server message");
-    await click(panel,"button","Approve exact Client Message for agent send");
+    await toolbar(async (popup, press) => {
+      await waitForCondition(popup, `document.querySelector("#message")?.textContent === ${JSON.stringify(message)}`, "the exact reviewed Client Message");
+      await press("Approve Client Message");
+      await waitForCondition(popup, "document.querySelector('#review-title')?.textContent === 'Client Message approved'", "the approved Client Message");
+    });
     assert.equal(await evaluateByValue(page,"Number(document.querySelector('#update-count').textContent)"),beforeSend,"Approval itself does not send.");
     const sent = await call("execute_server_injection",args);
     assert.equal(sent.state,"complete"); assert.equal(sent.outcome.status,"processed");
@@ -241,47 +389,11 @@ export async function proveAgentFixture(panel: CdpRequestClient, page: CdpReques
     await waitForCondition(page,`document.querySelector('#message-text').textContent === ${JSON.stringify(message)} && Number(document.querySelector('#update-count').textContent) === ${beforeSend+1}`,"one reviewed Client Message reaches the fixture through Lightstreamer Server");
     const recovered = await call("recover_server_injection",{panelSessionId,requestId});
     assert.deepEqual(recovered.outcome,sent.outcome);
-    await click(panel,"button","Finish");
     console.log("Reviewed Server Injection passed: blocked before approval, one send, retained receipt and independently observed fixture update.");
   }
-  await disableBrowserAgent(panel);
-  await waitForCondition(panel, "!window.lightstreamerWorkbench", "direct access revocation");
-  console.log(`Agent browser proof passed: direct panel API → ${firefox ? "Firefox" : "Chrome"} panel → official Lightstreamer listener → verified app DOM, duplicate suppression, ordered Scenario and revocation.`);
 }
 
-/** Direct access is confined to the owning Panel Session. */
-export async function verifyBrowserTools(panel: CdpRequestClient, expectedUrl: string, firefox = false) {
-  await headerState(panel, "On");
-  await waitForCondition(panel, "typeof window.lightstreamerWorkbench?.callTool === 'function'", "private browser agent API");
-  const catalog = await evaluateByValue<Array<{ name: string }>>(panel, "window.lightstreamerWorkbench.listTools()");
-  assert.deepEqual(catalog.map(tool => tool.name), AGENT_TOOLS.map(tool => tool.name));
-  assert.ok(Buffer.byteLength(JSON.stringify(catalog)) <= 160 * 1024, "Explicit browser tool schemas fit the catalog budget.");
-  const call = async (name: string, args: Record<string, unknown> = {}, error?: string) => {
-    const reply = await callBrowserTool(panel, name, args);
-    assertAgentReplyBudget(name, args, reply);
-    const value = JSON.parse(reply.content[0].text);
-    assert.deepEqual(reply.structuredContent, Array.isArray(value) ? { items: value } : value);
-    if (error) {
-      assert.equal(reply.isError, true);
-      assert.equal(value.error.code, error);
-      assert.equal(value.error.automaticRetry, false);
-    } else assert.ok(!reply.isError, `${name}: ${reply.content[0].text}`);
-    return value;
-  };
-  const sessions = await call("list_panel_sessions");
-  assert.equal(sessions.length, 1);
-  const [{ panelSessionId, tabId, extensionOrigin }] = sessions;
-  assert.equal(extensionOrigin, await evaluateByValue(panel, "location.origin"));
-  assert.equal(tabId, await evaluateByValue(panel, "chrome.devtools.inspectedWindow.tabId"));
-  const status = await call("get_status", { panelSessionId });
-  assert.deepEqual(status.inspectedPage, { ...(firefox ? { browser: "firefox", browserTabId: tabId } : { chromeTabId: tabId }), urlWithoutQuery: expectedUrl });
-  assert.equal(status.permission, "local");
-  assert.equal(status.readContract.version, 2);
-  assert.ok(status.capabilities.includes("query_evidence") && status.capabilities.includes("execute_local_injection"));
-  await call("get_status", { panelSessionId, extra: true }, "INVALID_ARGUMENT");
-  await call("get_status", { panelSessionId: "different-session" }, "ACCESS_REVOKED");
-  assert.equal(status.history.lastCoherentQuery, undefined, "Status never exposes the panel's cached Evidence query.");
-  assert.ok(status.capabilities.includes("query_command_state") && status.capabilities.includes("wait_for_operation"));
+async function verifyRetainedEvidence(call: Tool, panelSessionId: string, status: any) {
   const query = await call("query_evidence", { panelSessionId, within: "page", text: "cdp-same-tab-four", limit: 10, includePayload: true, maxBytes: 65536 });
   assert.ok(query.evidence.some((entry: any) => entry.payload?.item?.name === "cdp-same-tab-four"));
   const statusAfterPayloadRead = await call("get_status", { panelSessionId });
@@ -331,20 +443,7 @@ export async function verifyBrowserTools(panel: CdpRequestClient, expectedUrl: s
   assert.equal(observation.status, "TIMED_OUT", JSON.stringify(observation));
 }
 
-async function headerState(panel: CdpRequestClient, state: "Waiting" | "On" | "Off") {
-  await waitForCondition(panel, `document.querySelector('.workbench-react__agent-access')?.textContent.trim() === ${JSON.stringify("Agent access " + state)}`, `Agent access ${state}`, 20000);
-}
-
-async function disableBrowserAgent(panel: CdpRequestClient) {
-  const before = await evaluateByValue<string>(panel, "document.querySelector('.workbench-react__agent-access').textContent.trim()");
-  await click(panel, "button", before);
-  assert.equal(await evaluateByValue(panel, "document.querySelector('.workbench-react__agent-access').textContent.trim()"), before, "The header opens More without changing access.");
-  await click(panel, "button", "Turn agent access off");
-  await click(panel, "button", "Back to prior investigation");
-}
-
 async function settle(read: () => Promise<any>, done: (value: any) => boolean) {
   for (let attempt = 0; attempt < 400; attempt++) { const result = await read(); if (done(result)) return result; await new Promise(resolve => setTimeout(resolve, 50)); }
   throw new Error("Agent operation did not settle.");
 }
-export { click };

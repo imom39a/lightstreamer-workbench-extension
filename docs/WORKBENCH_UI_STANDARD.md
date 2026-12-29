@@ -129,8 +129,8 @@ A successful UI helps a developer name the boundary where behavior diverged and 
 ### Server Injection
 
 - Server Injection always sends one Client Message through the inspected official client's current `sendMessage` path. It never manufactures an inbound Item Update or proves a downstream application effect.
-- An agent-prepared Server Injection remains a protected document in the existing Server Injection surface. Its Review shows the exact page, Client, current Session, body, sequence, timeout, and enqueue choice before the approval action.
-- Require a separate, visible human **Approve exact Client Message for agent send** action for each agent-prepared message. No agent tool or Local Injection grant can approve it. Approval is one-use and binds the exact reviewed target and arguments; any edit, retarget, Session change, or agent-access revocation clears it.
+- The toolbar popup shows the agent-prepared Server Injection for review. Show the exact page, Client, current Session, body, sequence, timeout, and enqueue choice before the approval action.
+- Require a separate, visible human **Approve Client Message** action for each agent-prepared message. No agent tool or Local Injection grant can approve it. Approval is one-use and binds the exact reviewed target and arguments; any edit, retarget, Session change, or agent-access revocation clears it.
 - After approval, the agent may request one send using the same request ID. Duplicate requests retrieve the existing receipt, and an Unknown outcome remains terminal; never retry automatically. A deliberate Repeat is a new message requiring a new human review and approval.
 
 ## Destructive and consequential actions
@@ -244,27 +244,26 @@ UI change class, permanent surface, shared component, visual-QA packet, exceptio
 
 ## Browser agent access
 
-Each new DevTools panel starts with **Agent access Off**. The compact
-header shortcut next to View opens **More actions → Agent access and setup**
-without granting access. Focus the action and keep the permission notice
-in view, including when the panel is docked at shallow height. Back restores
-focus to the shortcut.
+The panel has no agent setup or authorization control. Keep a single
+noninteractive status beside View. It must leave keyboard focus, selection
+and scroll position intact, including in a shallow or compact panel.
 
-**Use browser agent** grants a trusted browser agent inspection and Local
-Injection for this Panel Session. Explain that requested data may reach the
-model provider, Local Injection can trigger application actions and each
-Client Message requires separate human approval. Keep the browser guide
-beside these controls.
+| Inspected tab | Header status |
+| --- | --- |
+| No grant or status unavailable | No indicator |
+| Authorized website without a session on this tab | **Agent access allowed** |
+| Website session running on this tab | **Agent session active** |
+| Read-only access to this investigation approved | **Panel history shared** |
 
-**Waiting** covers initialization. **On** means the panel API is ready.
-It makes no claim about the presence or activity of an agent. **Turn agent
-access off** revokes access and removes the API. Closing the panel also
-revokes the grant. On failure, show Off and offer an explicit retry.
-Reconnecting never repeats an Injection or resumes a Scenario. Panel access
-and website grants have independent controls and lifetimes.
+Opening DevTools never approves sharing. Only offer **Share panel history…**
+in the toolbar when the current website session has one matching panel.
+Explain the scope, including earlier websites and incoming Evidence, local
+programs under the same account and possible disclosure to the model
+provider. Focus **Cancel**. Require a deliberate **Share history** action
+for this session. **Stop sharing** immediately ends reads without closing
+either session. A new share requires fresh approval.
 
-This Material UI change supersedes the former automatic panel connection.
-See [browser-only panel verification](agents/browser-only-ui-evidence.md).
+See [toolbar and panel verification](agents/toolbar-panel-history-evidence.md).
 
 ### Toolbar website authorization
 

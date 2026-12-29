@@ -4,7 +4,7 @@ Workbench supports the official Lightstreamer Web Client in Chrome and desktop F
 
 ## Do I need Node.js?
 
-For [manual inspection in DevTools]({{site}}docs/getting-started/), the extension is enough. For a local MCP agent, use Workbench 2.2.0 with [Node companion 0.2.0]({{site}}docs/agent-access/). Setup requires Node.js 22.12.0 or later with npm. The agent skill is optional.
+For [manual inspection in DevTools]({{site}}docs/getting-started/), the extension is enough. For a local MCP agent, [match the Node companion to the extension]({{site}}docs/agent-access/). Use 0.3.0 with Workbench 2.3.0 once both are available. Keep 0.2.0 with 2.2.0. Setup requires Node.js 22.12.0 or later with npm. The agent skill is optional.
 
 ## Why does the toolbar say Allowed with no updates?
 
@@ -12,7 +12,7 @@ For [manual inspection in DevTools]({{site}}docs/getting-started/), the extensio
 
 ## Can my agent see the panel I already have open?
 
-The MCP companion uses a separate website session. Opening DevTools creates a new history. To share an existing panel with a trusted browser agent, see [Share an existing panel]({{site}}docs/agent-access/#share-an-existing-panel).
+Only if you choose to share it. The MCP companion uses a separate website session. Allowing a website or opening DevTools keeps panel history private. See [Share an existing panel]({{site}}docs/agent-access/#share-an-existing-panel) for optional read-only sharing in Workbench 2.3.0.
 
 ## How do I stop agent access?
 

@@ -3,8 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function open(page: Page, scenario: string, width: number, height: number) {
   await page.setViewportSize({ width, height });
-  // Preserve the connected session used by the original stream screenshots.
-  await page.goto(`/?scenario=${scenario}&theme=dark&agent=ready`);
+  await page.goto(`/?scenario=${scenario}&theme=dark`);
   await expect(page.locator("html")).toHaveAttribute("data-react-scene-ready", "true");
 }
 async function accessible(page: Page) {

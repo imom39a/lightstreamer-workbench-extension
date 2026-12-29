@@ -685,6 +685,28 @@ COMMAND state logic lives in `src/core/command-state.ts`. It is independent of t
 
 The panel uses the incremental index. On history initialization it applies all retained events to the index; each later append is applied once.
 
+### COMMAND reads and verification for agents
+
+The current-row tools read the same two projections. A page search walks
+live COMMAND items in the selected session with one shared scan budget.
+The cursor binds the item, key, projection revision and history continuity.
+Predicates and nested selection check field certainty and credentials before
+using scalar values. A page search returns exact targets for every match.
+
+Each agent service can keep 32 short-lived comparison baselines, identified
+by random IDs. Each holds the selected shareable field values, row presence,
+target and Evidence boundary. A comparison requires the original selection
+and a retained boundary in the same history interval. Revocation clears the
+cache. Comparisons describe endpoints and cannot prove causality.
+
+A row patch reads the Local Effective projection once for its optional
+conditions and its UPDATE Draft. Execution checks the row sequence again
+before dispatch. Only trusted pre-dispatch failures can attest to
+non-delivery of that call. Optional verification reads the existing
+operation receipt, checks relevant committed Evidence in order and checks
+the live projection before reporting stability. It never triggers another
+delivery. See [agent reads](agent-reads.md#command-and-evidence-shortcuts).
+
 ### COMMAND Reduction Rules
 
 Only events with `kind: "item-update"` and a resolved subscription mode of `COMMAND` affect COMMAND state.
@@ -1044,9 +1066,34 @@ Configured production builds enable analytics by default. The native preference 
 
 `src/extension/panel/legacy-storage.ts` enumerates extension-local storage on panel mount and removes the retired 0.1.x consent and client-identifier records by their scoped suffixes. It does not create or replace an identifier, and failure to access storage cannot prevent the panel from mounting. Theme preference remains unrelated and is preserved.
 
-Agent access lets a connected agent request redacted Evidence. The response can reach the agent's model provider. The Panel Session owns one agent service and one active grant. See [ADR 0016](adr/0016-panel-owned-agent-access.md) for website authorization and direct panel access.
+### Panel status and history sharing
 
-Each DevTools panel starts with agent access off. After the user selects **Use browser agent**, `panel/browser-agent-channel.ts` joins a single panel and agent to an in-memory router. It publishes `globalThis.lightstreamerWorkbench` only on the panel window. Browser automation targets that private extension frame. `agent/tool-client.ts` validates requests, cancels pending calls and enforces reply budgets. Revocation closes the channel, removes the API and invalidates retained handles. No background service, new tab or inspected-page integration is involved.
+The extension toolbar owns website authorization, history sharing and each
+agent-requested Client Message approval. The header observes the inspected
+tab's state through the existing registered panel port. Mounting a panel
+never grants access or starts a website session. There is no tool API on
+the panel window. See [ADR 0016](adr/0016-panel-owned-agent-access.md).
+
+`extension/panel-history.ts` associates the packaged panel port with the
+inspected tab. A share requires a current authorized document, a running
+website session, one unambiguous panel and a fresh confirmation from the
+packaged toolbar. The offer token changes on each decision. Approval issues
+a temporary read-only ID distinct from both underlying Panel Session IDs.
+`list_panel_sessions` includes it for the companion and extension background.
+`list_sessions` lists only website sessions. The isolated content script
+has no access to shared history, even with a known ID.
+
+`panel/agent-status.ts` serves approved reads over that port. The background
+and the panel restrict requests to the inspection tools in
+`bridge/panel-history.ts`. The service applies its usual read budgets and
+redaction. The background verifies the document before forwarding a read
+and again before sending its result. Existing and incoming Evidence may
+include earlier origins and may reach the agent's model provider.
+
+Stop sharing, panel disconnect, ambiguous ownership, document replacement,
+session end or website revocation invalidates the grant and pending reads.
+History stays with its original runtime. Sharing grants no access to
+Drafts, Scenario controls, Injection or Client Message approval.
 
 ### Authorized website sessions
 
@@ -1056,8 +1103,8 @@ origin allowlist in `chrome.storage.local` or approve a Client Message.
 Discovery probes isolated top-level content scripts with a deadline. It
 returns only regular tabs with a current grant. A fresh probe binds start to
 a tab, origin and random document key. Concurrent starts reuse one owner.
-The site connection uses the same service, in-memory router, tools and
-limits as direct panel access, with separate discovery and lifecycle calls.
+The site connection uses the in-memory router and agent service with
+Local Injection permission. Only this session can prepare an agent send.
 
 The [Node companion](browser-agent.md) exposes the same website catalog over
 MCP stdio. The browser starts the native host on the first website grant

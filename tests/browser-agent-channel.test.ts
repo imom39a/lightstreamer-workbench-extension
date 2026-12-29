@@ -7,7 +7,8 @@ const hello = { type: "hello", role: "panel", protocolVersion: AGENT_PROTOCOL_VE
 const api = () => (window as Window & { lightstreamerWorkbench?: ReturnType<typeof createBrowserTools> }).lightstreamerWorkbench;
 
 function fixture() {
-  const channel = createBrowserAgentChannel();
+  let tools: ReturnType<typeof createBrowserTools> | undefined;
+  const channel = createBrowserAgentChannel(value => { tools = value; return () => { tools = undefined; }; });
   const receive = vi.fn<(message: Message) => void>();
   const closed = vi.fn();
   channel.onMessage(receive);
@@ -15,12 +16,13 @@ function fixture() {
   expect(api()).toBeUndefined();
   channel.send(hello);
   expect(receive).toHaveBeenCalledWith({ type: "ready" });
-  return { channel, receive, closed, tools: api()! };
+  expect(api()).toBeUndefined();
+  return { channel, receive, closed, tools: tools! };
 }
 
 afterEach(() => { Reflect.deleteProperty(window, "lightstreamerWorkbench"); });
 
-describe("direct browser access inside the DevTools panel", () => {
+describe("private browser tools for one session", () => {
   it("routes only this Panel Session with the panel's grant and isolates replies from the caller", async () => {
     const { channel, receive, tools } = fixture();
     try {

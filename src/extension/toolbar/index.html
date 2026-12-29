@@ -26,6 +26,7 @@
           Requested data may reach its model provider. Each Client Message the agent sends to the server needs your approval.
         </p>
         <div class="actions" id="actions" hidden></div>
+        <div class="actions" id="history-access" hidden></div>
       </section>
       <section id="review" aria-labelledby="review-title" hidden></section>
       <details id="sites" hidden>
@@ -61,7 +62,7 @@
       <div class="confirmation">
         <p id="consequence"></p>
         <div class="actions">
-          <button id="cancel" type="button">Cancel</button>
+          <button id="cancel" type="button" aria-describedby="consequence">Cancel</button>
           <button id="confirm" type="button" aria-describedby="consequence"></button>
         </div>
       </div>

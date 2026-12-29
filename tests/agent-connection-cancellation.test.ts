@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentConnection } from "../src/extension/panel/agent-connection";
 import { createAgentRouter } from "../src/agent/router";
-import { createBrowserAgentChannel } from "../src/extension/panel/browser-agent-channel";
 import type { AgentRuntime } from "../src/extension/panel/agent-runtime";
 import type { WorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
 import { createWorkbenchRuntime } from "../src/extension/panel/workbench-runtime";
 import { createMemoryDiagnosticObservationJournal } from "../src/core/diagnostic-observation";
 import { createAuthoritativeHistory } from "./support/authoritative-history";
 
-vi.mock("../src/extension/panel/browser-agent-channel", () => ({ createBrowserAgentChannel: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 async function connected(runtime: WorkbenchRuntime) {
@@ -20,10 +18,8 @@ async function connected(runtime: WorkbenchRuntime) {
     else route?.receive(value);
   });
   const channel = { send, close() { route?.close(); }, onMessage(callback: typeof read) { read = callback; }, onClose() {} };
-  vi.mocked(createBrowserAgentChannel).mockReturnValue(channel);
   vi.stubGlobal("chrome", { runtime: { getURL: () => `chrome-extension://${"a".repeat(32)}/` }, devtools: { inspectedWindow: { tabId: 7, eval: (_expression: string, callback: (value: string) => void) => callback("https://fixture.test/app") } } });
-  const connection = createAgentConnection(runtime, "panel");
-  connection.useBrowserAgent();
+  const connection = createAgentConnection(runtime, "panel", { tabId: 7, permission: "local", channel: () => channel });
   await vi.waitFor(() => expect(connection.getSnapshot().status).toBe("connected"));
   function peer() {
     const replies: any[] = [];
@@ -54,7 +50,7 @@ describe("bounded cancellation ownership across panel requests", () => {
       second.route.receive({ id: "diagnostics", name: "query_diagnostics", args: { panelSessionId: "panel" } });
       expect(diagnostics).toHaveBeenCalledTimes(17);
       // Uncooperative provider work remains accounted through a panel reconnect.
-      f.connection.disconnect(); f.connection.useBrowserAgent();
+      f.connection.disconnect(); f.connection.connect();
       await vi.waitFor(() => expect(f.connection.getSnapshot().status).toBe("connected"));
       first.route.receive({ id: "after-reconnect", name: "query_diagnostics", args: { panelSessionId: "panel" } });
       expect(diagnostics).toHaveBeenCalledTimes(17);

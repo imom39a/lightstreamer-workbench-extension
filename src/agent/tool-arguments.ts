@@ -54,18 +54,24 @@ export type AgentQueryArguments = Readonly<{
   discover?: readonly AgentDiscoveryArgument[];
 }> & Budget;
 
+type CommandPredicate = Exclude<EvidenceFieldPredicate, { op: "changed" }>;
 type CommandTarget = Readonly<{ scopeId?: string; pageEpoch?: string; projection?: AgentProjectionArgument; item?: AgentItemArgument; fields?: readonly string[] }> & Budget;
 type ExactCommandTarget = Readonly<{ scopeId: string; pageEpoch: string; projection: AgentProjectionArgument; item: AgentItemArgument; fields?: readonly string[] }> & Budget;
 
+type ComparisonOptions = Readonly<{ snapshot?: boolean; compareTo?: string }>;
+export type RowPreconditions = Readonly<{
+  ifMatches?: readonly Extract<EvidenceFieldPredicate, { op: "eq" }>[];
+  ifRow?: Readonly<{ intervalId: string; sequence: number }>;
+}>;
 type BundleQuery = Omit<AgentQueryArguments, "at" | "cursor" | "workBudget" | "maxBytes" | "discover">;
 type BundleCommand = Readonly<{ scopeId: string; projection: AgentProjectionArgument; item: AgentItemArgument; fields?: readonly string[] }>;
 export type AgentBundleOperationArgument =
   | Readonly<{ id: string; kind: "evidence"; args: BundleQuery }>
   | Readonly<{ id: string; kind: "summary"; args: Omit<BundleQuery, "fields" | "includePayload" | "order"> & Readonly<{ facet?: AgentFacetArgument }> }>
   | Readonly<{ id: string; kind: "aggregate"; args: Omit<BundleQuery, "fields" | "includePayload" | "order" | "limit"> & Readonly<{ aggregate: EvidenceAggregateRequest }> }>
-  | Readonly<{ id: string; kind: "command-key"; args: BundleCommand & Readonly<{ key: string }> }>
+  | Readonly<{ id: string; kind: "command-key"; args: BundleCommand & ComparisonOptions & Readonly<{ key: string }> }>
   | Readonly<{ id: string; kind: "command-keys"; args: BundleCommand & Readonly<{ keys: readonly string[] }> }>
-  | Readonly<{ id: string; kind: "command-rows"; args: BundleCommand & Readonly<{ limit?: number }> }>;
+  | Readonly<{ id: string; kind: "command-rows"; args: BundleCommand & Readonly<{ limit?: number; keyContains?: string; fieldPredicates?: readonly CommandPredicate[] }> }>;
 
 export type AgentToolArgumentMap = {
   list_panel_sessions: Paged & Budget;
@@ -78,9 +84,9 @@ export type AgentToolArgumentMap = {
     pageEpoch: string; base: AgentSourceArgument; key?: string; keys?: readonly string[];
     commands?: readonly ("ADD" | "UPDATE" | "DELETE")[]; assignments?: Readonly<Record<string, readonly ExpandedJsonStringFieldValue[]>>; delaysMs?: readonly number[];
   }>;
-  query_command_state: Session & ExactCommandTarget & Readonly<{ key: string }>;
-  query_command_rows: Session & CommandTarget & Readonly<{ limit?: number; cursor?: string }>;
-  query_command_keys: Session & ExactCommandTarget & Readonly<{ keys: readonly string[] }>;
+  query_command_state: Session & ExactCommandTarget & ComparisonOptions & Readonly<{ compact?: boolean; key: string }>;
+  query_command_rows: Session & CommandTarget & Readonly<{ compact?: boolean; within?: "page"; fieldPredicates?: readonly CommandPredicate[]; keyContains?: string; limit?: number; cursor?: string }>;
+  query_command_keys: Session & ExactCommandTarget & Readonly<{ compact?: boolean; keys: readonly string[] }>;
   query_evidence: Session & AgentQueryArguments;
   search_evidence: Session & Budget & Pick<AgentQueryArguments, "text" | "within" | "scopeId" | "where" | "fields" | "workBudget" | "sequenceWindow" | "at" | "limit" | "cursor" | "includePayload">;
   summarize_evidence: Session & Omit<AgentQueryArguments, "discover" | "includePayload" | "fields" | "order"> & Readonly<{ facet?: AgentFacetArgument }>;
@@ -93,7 +99,7 @@ export type AgentToolArgumentMap = {
   get_evidence: Session & Budget & Readonly<{ evidence: EvidenceIdentity; fields?: readonly string[]; includePayload?: boolean }>;
   query_diagnostics: Session & Budget & Readonly<{ after?: DiagnosticObservationBoundary; limit?: number }>;
   update_agent_document: Session & Budget & Readonly<{ token: string; document: AgentDocumentArgument; stepId?: string; requestId?: string }>;
-  prepare_local_injection: Session & Budget & AgentSourceArgument & Readonly<{ pageEpoch: string; requestId?: string }>;
+  prepare_local_injection: Session & Budget & AgentSourceArgument & RowPreconditions & Readonly<{ pageEpoch: string; requestId?: string; key?: string; patch?: Readonly<Record<string, unknown>> }>;
   prepare_server_injection: Session & Budget & Readonly<{
     pageEpoch: string; clientId: string; sessionId: string; message: string; sequence: string;
     delayTimeout: number | null; enqueueWhileDisconnected: boolean; requestId: string;
@@ -103,7 +109,8 @@ export type AgentToolArgumentMap = {
   abort_server_injection: Session & Readonly<{ token: string }>;
   execute_local_injection: Session & Readonly<{ token: string; requestId: string }>;
   get_operation: Session & Budget & Readonly<{ requestId: string }>;
-  wait_for_operation: Session & Budget & Readonly<{ requestId: string; timeoutMs?: number }>;
+  wait_for_operation: Session & Budget & Readonly<{ requestId: string; timeoutMs?: number;
+    expect?: Readonly<{ field: string; equals: AgentScalarArgument; stableForMs: number }> }>;
   wait_for_scenario: Session & Budget & Readonly<{ runId: string; pageEpoch: string; afterRevision?: number; timeoutMs?: number }>;
   validate_agent_candidate: Session & Budget & Readonly<{ pageEpoch: string; draft?: AgentSourceArgument; members?: readonly AgentScenarioMemberArgument[]; replace?: AgentScenarioReplaceArgument }>;
   prepare_scenario: Session & Budget & Readonly<{ pageEpoch: string; members?: readonly AgentScenarioMemberArgument[]; steps?: readonly AgentStepArgument[]; replace?: AgentScenarioReplaceArgument; requestId?: string }>;
@@ -115,4 +122,10 @@ export type AgentToolArgumentMap = {
 };
 
 export type AgentToolArgumentName = keyof AgentToolArgumentMap;
-export type AgentToolArguments<N extends AgentToolArgumentName> = AgentToolArgumentMap[N];
+/** The service resolves an Evidence locator to one live item before dispatch. */
+export type ResolvedAgentToolArguments<N extends AgentToolArgumentName> = AgentToolArgumentMap[N];
+export type AgentToolArguments<N extends AgentToolArgumentName> =
+  N extends "query_command_state" | "query_command_rows" | "query_command_keys"
+    ? AgentToolArgumentMap[N] | (Omit<AgentToolArgumentMap[N], "scopeId" | "item" | "cursor"> &
+        Readonly<{ subscription: string; itemPosition: number; pageEpoch: string; projection: AgentProjectionArgument }>)
+    : AgentToolArgumentMap[N];

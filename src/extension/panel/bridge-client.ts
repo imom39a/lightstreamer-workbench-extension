@@ -44,6 +44,7 @@ import {
 } from "../../core/client-message-recipe";
 
 export type PanelBridgeHandlers = {
+  onAgentPort?(port: chrome.runtime.Port): void;
   onStatusChange(status: CaptureStatus): void;
   onCaptureMessage(message: CaptureMessage): void;
   onTopologySyncFrame?(frame: TopologySyncFrame): void;
@@ -203,6 +204,7 @@ export function connectPanelBridge(
       return;
     }
     port = connected;
+    handlers.onAgentPort?.(connected);
 
     connected.onMessage.addListener((message) => {
       // Any background reply proves the port is live; restart the backoff.

@@ -79,7 +79,7 @@ test("home leads from the stores to setup, real screenshots and task guides", as
   await expect(main.getByRole("link", { name: "Add to Firefox" }).first()).toHaveAttribute("href", "https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/");
   await expect(main.getByRole("img", { name: /Runtime Scope.*Ordered Evidence.*Context/ })).toBeVisible();
   await expect(main.getByRole("link", { name: "Set up your agent" })).toHaveAttribute("href", "/lightstreamer-workbench-extension/docs/agent-access/");
-  await expect(main).toContainText("npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome");
+  await expect(main).toContainText("npx --yes lightstreamer-workbench-agent@0.3.0 setup --browser chrome");
   await expect(main).toContainText("Requested Evidence may reach your model provider");
   expect((await main.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(270);
   await expectNoHorizontalOverflow(page);
@@ -104,12 +104,13 @@ test("browser and agent tabs synchronize copyable commands and support keyboard 
   await page.keyboard.press("ArrowRight");
   const firefox = page.getByRole("tabpanel", { name: "Firefox" });
   await firefox.getByRole("button", { name: "Copy command" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser firefox");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("npx --yes lightstreamer-workbench-agent@0.3.0 setup --browser firefox");
   await page.getByRole("tab", { name: "Codex" }).click();
   const codex = page.getByRole("tabpanel", { name: "Codex" });
-  await expect(codex).toContainText("codex mcp add lightstreamer-workbench-firefox -- npx --yes lightstreamer-workbench-agent@0.2.0 mcp --browser firefox");
+  await expect(codex).toContainText("codex mcp add lightstreamer-workbench-firefox -- npx --yes lightstreamer-workbench-agent@0.3.0 mcp --browser firefox");
   await page.getByRole("tab", { name: "Edge" }).click();
   await expect(codex).toContainText("mcp --browser edge");
+  await expect(page.locator("#connection-diagnostics pre")).toContainText("doctor --browser edge");
   await expect(codex).not.toContainText("--browser chrome");
   await page.getByRole("tab", { name: "Chrome", exact: true }).click();
   await expect(codex).toContainText("mcp --browser chrome");
@@ -207,23 +208,27 @@ test("Agent access covers agent installation, connection, website grants and hum
   }
   await expect(article).toContainText("--browser chrome");
   await expect(article).toContainText("mcp --browser");
+  await expect(article).toContainText("2.3.0");
   await expect(article).toContainText("2.2.0");
   await expect(article).toContainText("0.2.0");
   await expect(article).toContainText("Native Messaging");
   await expect(article).toContainText("Node.js 22.12.0");
   await expect(article).toContainText("npm and npx");
   await expect(article).toContainText("No build is required");
-  await expect(article.getByRole("link", { name: "Node MCP companion 0.2.0 on npm" })).toHaveAttribute("href",
+  await expect(article.getByRole("link", { name: "Node MCP companion 0.3.0" })).toHaveAttribute("href",
     "https://www.npmjs.com/package/lightstreamer-workbench-agent");
   await expect(article.getByRole("link", { name: "Setup", exact: true })).toHaveAttribute("href",
     "https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/browser-agent.md#install-and-register-the-companion");
-  const npx = "npx --yes lightstreamer-workbench-agent@0.2.0";
+  const npx = "npx --yes lightstreamer-workbench-agent@0.3.0";
   const commands = (await article.locator("pre code").allTextContents()).flatMap(block => block.trim().split("\n"));
   expect(commands).toEqual(expect.arrayContaining([
     `${npx} setup --browser chrome`,
     `${npx} setup --browser firefox`,
+    `${npx} doctor --browser chrome`,
+    "npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome",
+    "npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser firefox",
     "$extensionId = Read-Host 'Workbench ID from edge://extensions'",
-    "npx.cmd --yes lightstreamer-workbench-agent@0.2.0 setup --browser edge --extension-id $extensionId",
+    "npx.cmd --yes lightstreamer-workbench-agent@0.3.0 setup --browser edge --extension-id $extensionId",
     `${npx} setup --browser chrome --extension-id YOUR_EXTENSION_ID`,
     `${npx} uninstall --browser chrome`
   ]));
@@ -256,6 +261,11 @@ test("Agent access covers agent installation, connection, website grants and hum
   await expect(article.getByRole("link", { name: "advanced browser guide" })).toHaveAttribute("href",
     "https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/browser-agent-advanced.md");
   await expect(article).toContainText("Approval permits one send");
+  await expect(article).toContainText("Approve Client Message");
+  await expect(article).toContainText("Share panel history…");
+  await expect(article).toContainText("Stop sharing");
+  await expect(article).toContainText("query_command_rows");
+  await expect(article).not.toContainText(/unreleased feature|preview upcoming agent features/i);
   await expect(article).toContainText("Do not repeat an Injection with an unknown result");
   await expect(article).not.toContainText(/globalThis|browser MCP|CDP|agent\/dist|npm ci|npm run build|24817|0\.1\.8|2\.0\.11/i);
   expect((await article.innerText()).trim().split(/\s+/).length).toBeLessThanOrEqual(750);
@@ -280,7 +290,9 @@ test("Agent access covers agent installation, connection, website grants and hum
 test("release notes distinguish companion versions and historical connections", async ({ page }) => {
   await page.goto("releases/");
   const article = page.locator(".article-content");
-  await expect(article.getByRole("heading").first()).toContainText("Workbench 2.2.0");
+  await expect(article.getByRole("heading").first()).toContainText("Workbench 2.3.0 and MCP companion 0.3.0");
+  await expect(article).toContainText("December 29, 2026");
+  await expect(article).toContainText("Keep Workbench 2.2.0 with companion 0.2.0");
   await expect(article.getByRole("link", { name: "Node companion" })).toHaveAttribute("href",
     "/lightstreamer-workbench-extension/docs/agent-access/");
   await expect(article).toContainText("December 24, 2026");

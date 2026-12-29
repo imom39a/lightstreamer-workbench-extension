@@ -1,5 +1,6 @@
+import { readProjectedField } from "../../core/evidence-field-analytics";
 import type { EvidenceIdentity, EvidenceReadPoint } from "../../core/evidence-filter-contract";
-import type { CommandEvidenceIdentity, CommandFieldValue, CommandKeyStateRead, CommandProvenance, CommandStateInspectionInput, CommandStateProjection } from "../../core/command-state";
+import type { CommandEvidenceIdentity, CommandFieldValue, CommandKeyStateRead, CommandProvenance, CommandRow, CommandStateInspectionInput, CommandStateProjection } from "../../core/command-state";
 import type { ItemUpdateFieldValueState } from "../../core/event-envelope";
 import type { HistoryStatus } from "../../core/event-history-authoritative";
 import type { TopologySelectionTarget } from "./topology-view-model";
@@ -16,6 +17,7 @@ export type AgentCommandStateInput = Readonly<{
 export type AgentCommandProvenance = Omit<CommandProvenance, "evidence"> & Readonly<{ evidence?: EvidenceIdentity; evidenceRetained: boolean }>;
 export type AgentCommandField = Readonly<{
   name: string;
+  path?: readonly string[];
   state: ItemUpdateFieldValueState | "output-budget";
   value?: CommandFieldValue;
   certainty: "projected" | "last-observed" | "unavailable";
@@ -45,11 +47,40 @@ export type AgentCommandStateContext = Readonly<{
   history: HistoryStatus;
   projectionBoundary: CommandEvidenceIdentity | null;
   projectionReady: boolean;
+  consumePathBudget?(units: number): boolean;
   readKey(projection: CommandStateProjection, input: CommandStateInspectionInput): CommandKeyStateRead;
 }>;
 
 const encoder = new TextEncoder();
 const DERIVED_LIMITATION = "Derived from accepted Workbench Evidence; this is not authoritative application or server state.";
+
+function commandEvidenceIdentity(reference: CommandEvidenceIdentity): EvidenceIdentity {
+  return { ...reference, pageId: reference.pageId ?? reference.intervalId, ownerId: reference.ownerId ?? "memory-event-history" };
+}
+
+export function commandReadPoint({ history, projectionBoundary: boundary }: AgentCommandStateContext): EvidenceReadPoint {
+  const range = history.retainedRange;
+  return { interval: { ...history.interval }, committedEvidenceBoundary: boundary ? commandEvidenceIdentity(boundary) : null,
+    retainedRange: range && boundary && range.first.sequence <= boundary.sequence ? {
+      first: commandEvidenceIdentity(range.first), last: commandEvidenceIdentity(range.last.sequence <= boundary.sequence ? range.last : boundary)
+    } : null };
+}
+
+export function commandAfterGap(history: HistoryStatus, source: CommandProvenance | null): boolean {
+  const gap = history.continuity?.state === "GAPPED" ? history.continuity.latestGap : null;
+  return !gap || Boolean(source?.evidence && source.evidence.intervalId === history.interval.id
+    && source.evidence.sequence > (gap.afterEvidence?.sequence ?? 0));
+}
+
+/** The last update to this field can predate the row's latest UPDATE. */
+export function commandField(row: Readonly<CommandRow> | null, name: string) {
+  if (!row || !Object.hasOwn(row.fields, name)) return { source: null, value: undefined, state: "unavailable" as const };
+  const value = row.fields[name];
+  const source = Object.hasOwn(row.fieldProvenance, name) ? row.fieldProvenance[name]! : row.latest;
+  const state = Object.hasOwn(row.fieldValueStates, name) ? row.fieldValueStates[name]!
+    : value === null && source.source === "server" ? "ambiguous-null" : "concrete";
+  return { source, value, state };
+}
 
 /** Bounded, exact-target, renderer-neutral read; transport redaction remains the service's responsibility. */
 export function readAgentCommandState(input: AgentCommandStateInput, context: AgentCommandStateContext): AgentCommandStateResult {
@@ -74,34 +105,24 @@ export function readAgentCommandState(input: AgentCommandStateInput, context: Ag
   if (!item) return fail("INVALID_TARGET", "The exact item does not belong to this Scope.");
   if (!context.projectionReady || context.history.phase === "CLOSED") return fail("PROJECTION_UNAVAILABLE", "The COMMAND projection is recovering or unavailable. Read again after recovery.");
   const read = context.readKey(input.projection, { subscriptionId: scope.subscription.id, item: { name: item.name, position: item.position }, key: input.key });
-  const retainedRange = context.history.retainedRange;
-  const boundary = context.projectionBoundary;
-  const range = retainedRange && boundary && retainedRange.first.sequence <= boundary.sequence ? {
-    first: retainedRange.first,
-    last: retainedRange.last.sequence <= boundary.sequence ? retainedRange.last : boundary
-  } : null;
-  // Both canonical memory and durable History query adapters currently use
-  // this stable namespace (see their evidenceIdentity/queryReadPoint seams).
-  const identity = (reference: CommandEvidenceIdentity): EvidenceIdentity => ({
-    ...reference, pageId: reference.pageId ?? reference.intervalId, ownerId: reference.ownerId ?? "memory-event-history"
-  });
+  const readPoint = commandReadPoint(context);
+  const range = readPoint.retainedRange;
   const provenance = (source: CommandProvenance | null | undefined): AgentCommandProvenance | null => {
     if (!source) return null;
     const { evidence, ...detail } = source;
     return {
       ...detail,
-      ...(evidence ? { evidence: identity(evidence) } : {}),
+      ...(evidence ? { evidence: commandEvidenceIdentity(evidence) } : {}),
       evidenceRetained: Boolean(evidence && range && evidence.intervalId === context.history.interval.id
         && evidence.sequence >= range.first.sequence && evidence.sequence <= range.last.sequence)
     };
   };
   const gap = context.history.continuity?.state === "GAPPED" ? context.history.continuity.latestGap : null;
-  const afterGap = (source: CommandProvenance | null | undefined) => !gap || Boolean(source?.evidence
-    && source.evidence.intervalId === context.history.interval.id && source.evidence.sequence > (gap.afterEvidence?.sequence ?? 0));
+
   const basis = read.row ? "row" : read.deleted ? "delete" : read.lastClearSnapshot && !read.deletedKeysHasOlder ? "clear-snapshot"
     : read.deletedKeysHasOlder ? "limited-history" : "no-observed-basis";
   const basisProvenance = read.row?.latest ?? read.deleted?.deletedAt ?? (basis === "clear-snapshot" ? read.lastClearSnapshot : null);
-  const supportedPresence = read.itemFound && basisProvenance !== null && afterGap(basisProvenance);
+  const supportedPresence = read.itemFound && basisProvenance !== null && commandAfterGap(context.history, basisProvenance);
   const limitations = [DERIVED_LIMITATION];
   if (gap) limitations.push("An Evidence Gap limits continuity-dependent claims; detail before the latest gap is last-observed projection detail.");
   if (read.deletedKeysHasOlder) limitations.push("Older DELETE tombstones and per-key histories were evicted; an unlisted key does not establish absence or a never-seen history.");
@@ -118,7 +139,7 @@ export function readAgentCommandState(input: AgentCommandStateInput, context: Ag
   const result: Extract<AgentCommandStateResult, { status: "ok" }> = {
     status: "ok", projection: input.projection,
     target: { scopeId: input.scopeId, pageEpoch: input.pageEpoch, subscriptionId: scope.subscription.id, item: { name: item.name, position: item.position }, key: input.key },
-    readPoint: { interval: { ...context.history.interval }, committedEvidenceBoundary: boundary ? identity(boundary) : null, retainedRange: range ? { first: identity(range.first), last: identity(range.last) } : null },
+    readPoint,
     presence: { state: supportedPresence ? read.row ? "present" : "absent" : "inconclusive", basis, provenance: provenance(basisProvenance) },
     fields: [], fieldsTotal: read.fieldsTotal, fieldsRequested: selected.length, fieldsReturned: 0,
     truncated: !input.fields && read.fieldsTotal > selected.length,
@@ -129,15 +150,24 @@ export function readAgentCommandState(input: AgentCommandStateInput, context: Ag
   const budget = maxBytes - 1024;
   if (input.key.length > budget || size(result) > budget) return fail("RESULT_BUDGET_EXCEEDED", "Exact target metadata exceeds this response budget. Use a larger maxBytes.");
   const fields: AgentCommandField[] = [];
+  let nestedUnits = 0;
   let truncated = result.truncated;
   for (const name of selected) {
-    const row = read.row;
-    const captured = Boolean(row && Object.prototype.hasOwnProperty.call(row.fields, name));
-    const value = captured ? row!.fields[name] : undefined;
-    const source = captured ? row!.fieldProvenance[name] ?? row!.latest : null;
-    const state = captured ? row!.fieldValueStates[name] ?? (value === null && source?.source === "server" ? "ambiguous-null" : "concrete") : "unavailable";
-    let field: AgentCommandField = { name, state, certainty: captured ? afterGap(source) ? "projected" : "last-observed" : "unavailable", provenance: provenance(source), ...(state === "concrete" ? { value } : {}) };
-    if (state === "concrete" && typeof value === "string" && value.length > budget) {
+    // A literal captured or declared name, even an unavailable one, always
+    // wins over dot notation. Resolve selected scalars before bounding output.
+    const nested = name.includes(".") && !(read.row && Object.hasOwn(read.row.fields, name))
+      && !scope.subscription.fields?.includes(name) && !scope.subscription.commandSecondLevelFields?.includes(name);
+    const [root, ...path] = nested ? name.split(".") : [name];
+    const captured = commandField(read.row, root!);
+    const { source } = captured;
+    let { value, state } = captured;
+    const overBudget = nested && typeof value === "string" && ((nestedUnits += value.length) > 256 * 1024
+      || context.consumePathBudget?.(value.length) === false);
+    if (nested && !overBudget) ({ value, state } = readProjectedField(root!, state, value, path));
+    const known = source && (!nested || state === "concrete");
+    let field: AgentCommandField = { name, state, certainty: known ? commandAfterGap(context.history, source) ? "projected" : "last-observed" : "unavailable",
+      provenance: provenance(source), ...(nested ? { path } : {}), ...(state === "concrete" ? { value } : {}) };
+    if (overBudget || (state === "concrete" && typeof value === "string" && value.length > budget)) {
       field = { name, state: "output-budget", certainty: "unavailable", provenance: provenance(source) };
       truncated = true;
     }

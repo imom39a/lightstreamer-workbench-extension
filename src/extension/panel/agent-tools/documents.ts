@@ -5,6 +5,8 @@ import { waitForAgentScenario } from "../agent-scenario-wait";
 import type { AgentDraftInput, AgentScenarioMember, AgentScenarioPlanInput } from "../agent-runtime";
 import { compactOversizedAgentResult, summarizeCandidateValidation } from "./compaction";
 import { awaitAgentCall, beginAgentWait, type AgentServiceContext, type AgentToolHandlers, type OperationEntry } from "./context";
+import { verificationTimeout, verifyRowPatch } from "./operation-verification";
+import { assertRowUnchanged, patchRowStatus, prepareRowPatch } from "./row-patch";
 import { cloneCredentialSafe, safeDraft, safeScenario } from "./redaction";
 
 /** Agent-owned Local Injection Drafts, Scenarios, their receipts and Run control. */
@@ -33,6 +35,7 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
     update_agent_document(args) {
       const prepared = state.prepared;
       if (!prepared || prepared.token !== args.token || prepared.consumed || prepared.fingerprint !== fingerprint(prepared.kind === "scenario")) throw new Error("TARGET_CHANGED: Agent document was changed or executed. Inspect the document in Workbench.");
+      if (prepared.baseline) throw new Error("INVALID_ARGUMENT: Discard this row patch and prepare a new patch against the current row.");
       runtime.edit(agentDocumentText(args.document), args.stepId);
       state.prepared = { ...prepared, token: crypto.randomUUID(), fingerprint: fingerprint(prepared.kind === "scenario") };
       return { token: state.prepared.token, ...snapshot() };
@@ -97,14 +100,19 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
       return documentWork("publish", signal, async stillAuthorized => {
         const draft: AgentDraftInput = { scopeId: args.scopeId, evidence: args.evidence, document: args.document === undefined ? undefined : agentDocumentText(args.document) };
         validateDraftSource(draft);
+        const patch = args.patch && args.scopeId && args.key
+          ? prepareRowPatch(runtime, args.scopeId, args.pageEpoch, args.key, args.patch, args) : undefined;
+        if (patch) draft.document = patch.document;
         await runtime.prepare([draft], false, args.pageEpoch, stillAuthorized);
-        state.prepared = { token: crypto.randomUUID(), fingerprint: fingerprint(false), kind: "local", consumed: false };
+        state.prepared = { token: crypto.randomUUID(), fingerprint: fingerprint(false), kind: "local", consumed: false, baseline: patch?.baseline };
         return { token: state.prepared.token, ...snapshot() };
       });
     },
     execute_local_injection(args) {
       const id = args.requestId;
-      if (documentRequests.has(id) || serverRequests.has(id)) throw new Error("REQUEST_ID_CONFLICT: requestId already identifies a document publication or Server Injection request.");
+      const publication = documentRequests.get(id);
+      if (publication) throw new Error(`REQUEST_ID_CONFLICT: requestId was used by ${publication.tool}. execute_local_injection needs its own ID. This call delivered nothing. Check any prior execution ID with get_operation.`);
+      if (serverRequests.has(id)) throw new Error("REQUEST_ID_CONFLICT: requestId already identifies a Server Injection request.");
       const signature = JSON.stringify(["execute_local_injection", args.token]);
       const previous = requests.get(id);
       if (previous) {
@@ -115,9 +123,10 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
       if (!prepared || prepared.kind !== "local" || prepared.token !== args.token || prepared.consumed || prepared.fingerprint !== fingerprint(false)) throw new Error("TARGET_CHANGED: Prepared Draft changed, was consumed, or is unavailable. Inspect the current document in Workbench.");
       if (!runtime.status().visible) throw new Error("Show the Workbench panel before injecting.");
       const draft = runtime.local().draft;
+      if (prepared.baseline) assertRowUnchanged(runtime, prepared.baseline);
       if (!draft?.ready || draft.phase !== "edit") throw new Error("The Draft is not ready for delivery. Inspect its validation in Workbench.");
       prepared.consumed = true;
-      const operation: OperationEntry = { signature, kind: "local", draftId: draft.id, value: { state: "pending", requestId: id } };
+      const operation: OperationEntry = { signature, kind: "local", draftId: draft.id, baseline: prepared.baseline, value: { state: "pending", requestId: id } };
       requests.set(id, operation); // Reserve before the effect; never retry after a lost reply.
       runtime.execute();
       refreshOperations();
@@ -130,6 +139,12 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
       if (server) return { requestId: id, state: server.state, approvalRequired: true, ...(server.outcome ? { outcome: server.outcome } : {}) };
       const operation = requests.get(id);
       if (!operation) throw new Error("OPERATION_UNKNOWN: Operation is unknown in this Panel Session. This is not proof that delivery did not occur.");
+      if (operation.kind === "local" && operation.baseline && operation.value.state === "complete" && operation.value.evidence) {
+        const evidence = operation.value.evidence as { state: string; reference?: { intervalId: string; sequence: number } };
+        const rowStatus = evidence.state === "committed" && evidence.reference
+          ? patchRowStatus(runtime, operation.baseline, evidence.reference) : { state: "unavailable" };
+        return { ...operation.value, rowStatus };
+      }
       return operation.value;
     },
     async wait_for_operation(args, signal) {
@@ -140,14 +155,15 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
         completionBoundary: operation.kind === "local" ? "LOCAL_INJECTION_RECEIPT" : "SCENARIO_CONTROL_RECEIPT",
         operation: operation.value });
       const pending = () => operation.kind === "local" && operation.value.state === "pending";
-      if (!pending()) return response("COMPLETE");
+      if (!pending() && !args.expect) return response("COMPLETE");
       const timeoutMs = args.timeoutMs ?? 10000;
-      if (timeoutMs === 0) return response("TIMED_OUT");
+      if (timeoutMs === 0) return { ...response("TIMED_OUT"), ...(args.expect && { verification: verificationTimeout(args.expect) }) };
       if (waits.size >= 4) throw new Error("REQUEST_CAPACITY: At most four Evidence or operation waits may run concurrently per Panel Session.");
-      const wait = beginAgentWait(state, signal, false);
+      const expiresAt = performance.now() + timeoutMs;
+      const wait = beginAgentWait(state, signal, true);
       const controller = wait.controller;
       try {
-        return await new Promise<ReturnType<typeof response>>((resolve, reject) => {
+        const receipt = !pending() ? response("COMPLETE") : await new Promise<ReturnType<typeof response>>((resolve, reject) => {
           let finished = false;
           let unsubscribe = () => {};
           let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -177,6 +193,10 @@ export function createDocumentHandlers(context: AgentServiceContext): AgentToolH
             finish(undefined, error);
           }
         });
+        if (!args.expect) return receipt;
+        const verification = receipt.status === "TIMED_OUT" ? verificationTimeout(args.expect)
+          : await verifyRowPatch(context, operation, args.expect, expiresAt, controller.signal);
+        return { ...receipt, ...(verification.status === "TIMED_OUT" && { status: "TIMED_OUT" }), verification };
       } finally { wait.end(); }
     },
     control_scenario(args) {

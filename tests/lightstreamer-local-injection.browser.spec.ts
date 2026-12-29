@@ -21,7 +21,8 @@ import {
   waitForExtensionPanelTarget
 } from "./support/chrome-extension-cdp";
 import { waitForWorkbenchPanel } from "./support/devtools-panel";
-import { click, enableBrowserAgent, proveAgentFixture } from "./support/workbench-agent-proof";
+import { proveChromeAgent } from "./support/chrome-agent-toolbar";
+import { testHome } from "./support/native-mcp.mjs";
 
 type CaptureMessage = {
   kind?: string;
@@ -77,7 +78,7 @@ async function runBrowserProof(): Promise<void> {
       "about:blank"
     ], {
       cwd: rootDir,
-      env: process.env,
+      env: { ...process.env, ...testHome(profileDir) },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true
     });
@@ -176,14 +177,13 @@ async function runBrowserProof(): Promise<void> {
     await injectFromLatestServerEvidence(panelCdp, listenerFallbackMessage);
     await waitForRenderedMessage(pageCdp, listenerFallbackMessage, 2);
 
-    await diagnostics.step("prove direct browser agent Local Injection, Scenarios and reviewed Client Messages");
+    await diagnostics.step("share panel history and prove website Local Injection, Scenarios and reviewed Client Messages");
     const url = new URL(listenerFixtureUrl);
+    url.searchParams.delete("feedback");
     url.searchParams.set("server-injection", "1");
     await pageCdp.request("Page.navigate", { url: url.href });
     await waitForFixture(pageCdp);
-    await enableBrowserAgent(panelCdp, pageCdp);
-    await click(panelCdp, "button", "Back to prior investigation");
-    await proveAgentFixture(panelCdp, pageCdp, { fixtureItem: "scenario.server-injection", serverInjection: true });
+    await proveChromeAgent(debugging, analyticsGuard.worker, panelCdp, pageCdp, url.href, true);
     await assertPanelAnalyticsOff(panelCdp, Boolean(process.env.LSEW_FROZEN_RELEASE_MANIFEST));
     analyticsGuard.assertQuiet();
 

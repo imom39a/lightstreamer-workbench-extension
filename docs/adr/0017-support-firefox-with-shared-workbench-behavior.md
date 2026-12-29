@@ -10,9 +10,9 @@ The initial Mozilla Add-ons submission was an independent manual step.
 
 Each Panel Session owns its temporary Evidence and Injection operations.
 Browser access stays in the profile that owns the inspected tab. Firefox
-uses its own extension background or a shared DevTools panel. The current
-[agent decision](0016-panel-owned-agent-access.md) adds a per-browser Node
-companion for website sessions. Firefox uses the fixed add-on ID for Native
+uses its extension background and the per-browser Node companion.
+The [agent decision](0016-panel-owned-agent-access.md) keeps website
+grants, read-only panel sharing and send approvals in the toolbar. Firefox uses the fixed add-on ID for Native
 Messaging. Website grants require a fresh user decision for this change.
 
 Firefox supports regular desktop browsing on Windows, macOS and Linux.

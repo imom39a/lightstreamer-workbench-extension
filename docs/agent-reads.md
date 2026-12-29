@@ -3,9 +3,22 @@
 Read contract **2** is a small set of composable reads over Workbench's existing
 Lightstreamer model. Check `get_status.readContract.version` and `capabilities`
 on the intended Panel Session before using it. Use the [Node companion guide](browser-agent.md)
-to start a website session or [direct access](browser-agent-advanced.md)
-to share a DevTools investigation. Rediscover the
-catalog and session after an extension reload.
+to start a website session. Rediscover the catalog and session after an extension reload.
+
+In Workbench 2.3.0, the user can [share panel history](browser-agent.md#share-panel-history)
+from the toolbar during an active website session. With the companion or
+the [extension background](browser-agent-advanced.md#connect-to-the-extension-background),
+`list_panel_sessions` then lists two distinct histories for that tab.
+Match the exact origin, tab and permission, then check `get_status`.
+
+- `permission: "read"` identifies an explicitly shared panel. Each share has
+  a fresh `panelSessionId`. Use it for reads only. Never inject, change
+  a Scenario or call `stop_session` with this ID.
+- `permission: "local"` identifies a website session. Only website sessions
+  appear in `list_sessions`. Stop only a session you started.
+
+Do not transfer Evidence references or cursors between these histories.
+Workbench 2.2.0 exposes only website sessions through the companion.
 
 ## Building blocks
 
@@ -30,6 +43,238 @@ Filtering, indexed counting, field projection and paging execute in the
 owning Workbench runtime. The browser client validates arguments and enforces
 a final response-size cap. Counts are computed against retained Evidence in
 the extension.
+
+## COMMAND and Evidence shortcuts
+
+For MCP, use **Workbench 2.3.0 with companion 0.3.0**. For Workbench 2.2.0,
+see [earlier commands](#using-npm-020). Check the
+live tool schemas, session capabilities and `get_status.readContract.commandReadVersion`.
+These examples require command read version `2`. The general `readContract.version`
+alone cannot identify support. Reuse verified IDs and skip any
+lookup you already have. Replace example values and use fresh request IDs.
+
+### Search active rows across Subscriptions
+
+Use `query_command_rows` to find current matches. Use `query_evidence` when
+the question is about past events. For example, find every live COMMAND row
+whose encoded `payload` contains `status` equal to `pending`.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","within":"page","projection":"local-effective","fieldPredicates":[{"field":"payload","path":["status"],"op":"eq","value":"pending"}],"fields":["payload.id","payload.status"],"compact":true,"limit":5}
+```
+
+`within:"page"` searches live COMMAND items in the selected session. Supply
+at least one predicate or a literal `keyContains`. Omit the single-item
+locator. Each `rows[].target` supplies the item Scope, Subscription, item
+and **exact** key. Two items can have the same key. Check the match before
+preparing an UPDATE. Never infer relationships from similar key fragments.
+
+For a known item, replace `within` with either locator described below.
+Predicates are ANDed with each other and with `keyContains`. Use `eq`, `in`
+or typed `range` with an optional object `path`, or test a whole field with
+`exists` or `value-state`. Use `changed` only on historical Evidence.
+All three direct COMMAND reads support dotted scalar selection. Literal field
+names take priority. Paths traverse up to eight own object properties.
+Credential-bearing JSON is excluded from scalar inspection.
+
+Check `fieldEvaluation` for unavailable, redacted or indeterminate fields,
+conversion failures and rows excluded by Evidence Gaps. A zero count
+does not prove absence outside the projection. Searches have shared scan
+limits. On `QUERY_WORK_BUDGET_EXCEEDED`, narrow the item, use fewer predicates
+or look up exact keys. Continue with `panelSessionId` and `cursor` alone.
+Restart on `PROJECTION_CHANGED`.
+
+### Find a current COMMAND row
+
+With a known Subscription ID, item position and key, skip Scope discovery.
+Call `query_command_state` directly.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","subscription":"subscription-19","itemPosition":4,"projection":"local-effective","key":"batch-7","fields":["payload"],"compact":true}
+```
+
+Verify the returned target. Reuse its item `target.scopeId` for a patch
+in this website session. The pair `subscription` and `itemPosition`
+replaces `scopeId` and `item` on the three direct COMMAND reads.
+`read_bundle` still needs `scopeId` and `item`.
+
+If the Subscription is ambiguous, call `search_scope`.
+
+```json
+{"panelSessionId":"<session>","kind":"subscription","text":"subscription-19"}
+```
+
+Check the exact `subscriptionId`, live status and ancestry. Search can also
+match `subscription-190`. Use the matching Subscription's `scopeId` and
+known item position. For a partial key, call `query_command_rows`.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","scopeId":"<subscription-scope>","item":{"name":null,"position":4},"projection":"local-effective","keyContains":"batch-","fields":["payload"],"compact":true,"limit":3}
+```
+
+`keyContains` matches a literal, case-sensitive substring of active keys
+on this item before paging. For up to 32 known keys, use
+`query_command_keys` with `keys` to compare them in one call.
+
+Only these three tools accept `compact:true`. It returns brief provenance,
+parsed JSON containers and one `boundary` with `intervalId` and `sequence`.
+Omit `compact` when you need a full `readPoint` for aligned reads or waits.
+
+### Compare a row before and after an action
+
+Call `query_command_state` with an exact target, explicit fields and
+`snapshot:true`. Keep the returned `snapshotId`.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","subscription":"subscription-19","itemPosition":4,"projection":"local-effective","key":"batch-7","fields":["payload.status","payload.id"],"snapshot":true,"compact":true}
+```
+
+After the action, use the same target, projection and ordered fields.
+Replace `snapshot` with `compareTo`.
+
+```json
+{"panelSessionId":"<session>","pageEpoch":"<epoch>","subscription":"subscription-19","itemPosition":4,"projection":"local-effective","key":"batch-7","fields":["payload.status","payload.id"],"compareTo":"<snapshotId>","compact":true}
+```
+
+Read `comparison.status`, `presence` and `changes`. Each selected change
+has a field name, available before/after values and the later observation's
+source and sequence. A missing side of an addition or removal differs
+from JSON null. `INCONCLUSIVE` and `inconclusiveFields` flag missing
+certainty. `UNCHANGED` compares two endpoints. It can miss a temporary
+change. Timing alone cannot establish causality.
+
+To compare several items or Subscriptions at aligned boundaries, use
+`read_bundle` with up to eight `command-key` operations. Put `snapshot:true`
+and then the matching `compareTo` in each operation's `args`. Supply
+`scopeId` and `item` and omit `compact`. Check each result for alignment.
+
+A session keeps up to 32 temporary comparison baselines for five minutes.
+Take a new snapshot after expiry or eviction, when retention removes the
+original read boundary, or when access, history or the page changes.
+
+### Filter and return a JSON value
+
+Use `query_evidence` for a retained record count and one example from a
+declared field containing encoded JSON.
+
+```json
+{"panelSessionId":"<session>","scopeId":"<scope>","fieldPredicates":[{"field":"payload","path":["id"],"op":"eq","value":"abc"}],"fields":["payload.id"],"limit":1}
+```
+
+Read `totals.matching` and the selected scalar in the same reply. A predicate
+`path` takes 1–8 object keys with `eq`, `in` or typed `range`. Array indexing
+is unsupported. Dotted scalar selection also works in `search_evidence`
+and `get_evidence`. An exact declared field named `payload.id` takes priority.
+
+### Prepare a COMMAND UPDATE
+
+In an authorized website session, use `prepare_local_injection` with an
+unambiguous live **item** Scope and the exact key. If you have both, you can
+skip reading and copying the row.
+
+```json
+{"panelSessionId":"<website-session>","pageEpoch":"<epoch>","scopeId":"<item-scope>","key":"batch-7","patch":{"payload":{"status":"ready"}},"ifMatches":[{"field":"payload","path":["status"],"op":"eq","value":"pending"}],"requestId":"prep"}
+```
+
+Workbench merges the patch into the latest `local-effective` row to prepare
+an ordinary UPDATE Draft. All 1–32 declared data fields must have concrete
+projected values. Protected credentials block preparation. Keep `key` and
+`command` out of the patch. Omit `evidence` and `document`.
+
+Use `ifMatches` when the change depends on an observed value. Every equality
+condition must match a concrete value with the same type at preparation.
+A missing property cannot satisfy equality to null. Use `ifRow` for stricter
+protection against **any** intervening write to that key. Supply
+`{"intervalId":"<interval>","sequence":42}` using `boundary.intervalId`
+and `presence.provenance.sequence` from a compact local-effective read.
+In a full read use `presence.provenance.evidence`. The overall boundary
+sequence may include unrelated rows. Both guards may be combined.
+`PRECONDITION_FAILED` creates no Draft. Inspect the row and reconsider
+the change before using a fresh preparation ID. All patches check again
+for a changed row at execution, even without a preparation guard.
+
+An object merges into an encoded JSON object. A nested `null` removes that
+property. Arrays replace arrays. A top-level field set to `null` keeps the
+field with an explicit null value.
+
+Review the complete Draft, target and diagnostics. Only then call
+`execute_local_injection` with the returned token and a **different**
+`requestId` from preparation.
+
+```json
+{"panelSessionId":"<website-session>","token":"<reviewed-token>","requestId":"deliver"}
+```
+
+If execution explicitly rejects a stale row before delivery, use
+`abort_agent_document` with the current token, prepare a fresh patch and
+review it again. For an uncertain result, never repeat delivery. Inspect
+the execution receipt with `get_operation`.
+
+```json
+{"panelSessionId":"<website-session>","requestId":"deliver"}
+```
+
+For a completed patch, inspect `rowStatus` for a later Server Update or
+removal. For example, `{"state":"server-updated","sequence":42,"fields":["payload"]}`
+identifies a later write to the patched field. The value may be unchanged.
+Treat `inconclusive` or `unavailable` as unknown. Local Injection does not
+pin the row. Verify the application's display separately.
+
+### Verify a patch without polling
+
+Use `wait_for_operation` with the existing execution ID. Choose a scalar
+from a patched field, its exact expected value and a stability window.
+
+```json
+{"panelSessionId":"<website-session>","requestId":"deliver","expect":{"field":"payload.status","equals":"ready","stableForMs":1000},"timeoutMs":10000}
+```
+
+Read `verification.status` separately from the operation receipt.
+
+| Result | Meaning |
+| --- | --- |
+| `STABLE` | The observed value matched from committed delivery through the requested observation window. |
+| `MISMATCH` | The committed injected value already differed. |
+| `REVERTED` | A later write differed, even if another write restored the value. Check `source`, `sequence` and `actual`. |
+| `INCONCLUSIVE` | Evidence, coverage, target, field access or the bounded read budget prevented verification. |
+| `TIMED_OUT` | The combined receipt and verification deadline expired. Delivery may already have occurred. |
+
+Observation starts when the wait sees a complete receipt and includes
+earlier retained updates from the delivery onward. Choose `timeoutMs` greater
+than `stableForMs` and allow time for the receipt. Both are bounded at
+20 seconds. The timeout defaults to 10 seconds. Each verification can read
+up to 100 retained records over 24 reads. Protected values, strings over
+1,024 characters, interrupted capture or an incomplete observation window
+can prevent a verdict. A later read can inspect
+the same execution ID. Never resend the Injection to extend observation.
+Verify the DOM separately if the question concerns the displayed application.
+
+### Recover from a tool error
+
+Check `structuredContent.error.code` and the optional `recovery.action`.
+`automaticRetry` stays false. Only a trusted pre-dispatch check can report
+`recovery.thisCallDelivered:false`. This says nothing about earlier calls.
+
+| Action | Next step |
+| --- | --- |
+| `review-row` | Read current state and review the user's intended change. |
+| `abort-and-review` | Discard only the unchanged stale Draft, then prepare and review again. |
+| `check-receipt` or `check-document` | Look up the existing execution or publication ID. Preserve uncertain outcomes. |
+| `verify-target` or `verify-access` | Recheck tab, permission, epoch and Scope. |
+| `check-boundary` or `narrow-read` | Establish a new baseline or reduce the requested data. |
+| `review-arguments` or `review-message` | Check the live schema or wait for the user's exact message approval. |
+
+### Using npm 0.2.0
+
+If your browser still has Workbench 2.2.0, keep companion 0.2.0 for
+website sessions until both updates are available.
+
+Find the item by label and ancestry. Use ordinary COMMAND reads with exact
+keys or inspect a bounded page of active rows. For nested values, narrow
+by Scope and request the whole declared field on a small sample. Report
+sample limits. For Local Injection, [prepare a complete Draft](#operation-receipts-and-recovery)
+from suitable Evidence or a live Scope. Check later updates through Evidence
+or a fresh COMMAND read.
 
 ## One short investigation
 
@@ -95,8 +340,7 @@ examples do not assume an application-specific message contract.
 Use MCP `tools/list` for the website catalog, or `await api.listTools()` for
 direct access. MCP clients can read the static contract at
 `workbench://guidance/agent-reads` and request the `investigate-lightstreamer`
-prompt. The private
-background and DevTools panel also expose `instructions`, `readContract`
+prompt. The extension background also exposes `instructions`, `readContract`
 and `investigationPrompt(question)` as static guidance. The isolated Chrome
 tab exposes only discovery and calls. Always select the exact session and
 check its live `get_status.readContract` and `capabilities`.
@@ -112,8 +356,8 @@ check its live `get_status.readContract` and `capabilities`.
   exclusions, use advanced `filter.criteria` on query/summary instead. Do not
   combine those criteria with `where`. `fieldPredicates` addresses exact
   declared Item Update fields and supports equality, membership, existence,
-  value state, changed-field membership and explicit typed ranges. It does not
-  address arbitrary JSON paths or undeclared payload fields. For example:
+  value state, changed-field membership and explicit typed ranges. See the
+  [JSON options](#filter-and-return-a-json-value) for encoded objects.
 
   ```json
   {"panelSessionId":"<panel>","scopeId":"<scope>","fieldPredicates":[{"field":"quantity","op":"range","type":"number","convert":"number-string","min":10,"max":50}]}
@@ -131,7 +375,7 @@ check its live `get_status.readContract` and `capabilities`.
   and 15,000 ms. Each may be set from 1 through 1,000,000 reads/hydrations or
   30,000 ms. Increase only the exhausted dimension after inspecting the explicit
   limit result; incomplete work is never presented as an exact total.
-- `fields` selects exact Item Update field names, not JSON paths. Each selected
+- `fields` selects exact Item Update field names. Each selected
   entry carries its value state; redacted, unavailable and ambiguous values are
   not invented as concrete values. Credential omission is not a general secret
   detector.
@@ -222,11 +466,13 @@ interpreting totals. For example:
 
 ## One derived COMMAND key
 
-When `query_command_state` appears in capabilities, pass the exact live COMMAND
+For a [known Subscription ID and item position](#find-a-current-command-row)
+use the direct shortcut when supported. Otherwise pass the exact live COMMAND
 Subscription or item `scopeId`, current `pageEpoch`, exact item name/position,
 opaque `key`, and explicit `projection`: `observed-server` or `local-effective`.
-Whitespace in keys is significant. Request up to 32 exact field names in
-`fields`; omitted selection returns a bounded field prefix. This read leaves
+Whitespace in keys is significant. Request up to 32 field names in
+`fields`, including [nested scalars](#search-active-rows-across-subscriptions)
+when supported. Omitted selection returns a bounded field prefix. This read leaves
 the human's investigation unchanged.
 
 The result is derived Workbench state. Inspect `presence.state`, its `basis`
@@ -243,7 +489,7 @@ with `CREDENTIAL_IDENTITY_UNAVAILABLE` rather than returning a different key as
 an exact target. Inspect that target locally in Workbench; the failure includes
 neither the credential nor a substitute identity.
 
-Its canonical `readPoint` identifies the applied projection boundary. Reuse it
+The regular response's `readPoint` identifies the applied projection boundary. Reuse it
 as `query_evidence.at` or `wait_for_evidence.after` while that boundary remains
 available. Use a field's exact provenance identity with `get_evidence` to inspect
 the captured basis. Older tombstones, lifecycle history and diagnostics have
@@ -326,8 +572,8 @@ constraints.
 Large Draft and Scenario previews may omit document details explicitly while
 preserving preparation tokens, identities and operation outcomes. For an omitted
 preview, use `recover_agent_document` with a larger supported budget.
-A shared panel also shows the existing document. Opening a different
-panel cannot reveal a website session's Draft. Stop if you cannot review
+Opening a DevTools panel cannot reveal a website session's Draft.
+Stop if you cannot review
 the complete document. A lost or oversized
 execution reply is never permission to repeat execution with a new request ID;
 inspect the existing receipt with `get_operation`. That tool also retrieves
@@ -346,7 +592,8 @@ execute an Injection. `abort_agent_document` requires the current token and only
 discards an unchanged, unconsumed agent-owned document. Do not reuse an ID with
 different content.
 
-For delivery, preserve the original request ID and inspect `get_operation`.
+Give `execute_local_injection` a fresh request ID distinct from preparation.
+Preserve the execution ID and inspect `get_operation` with that ID.
 Local Injection receipts distinguish pending, not-run, delivery outcome and
 committed-Evidence correlation. When a receipt says committed, its state and
 Evidence identity/reference describe what the panel committed; a missing
@@ -359,9 +606,11 @@ Never retry an uncertain delivery with a new ID. Stable errors include
 
 `wait_for_operation` accepts an existing Local Injection or Scenario-control
 `requestId` and waits up to 20 seconds (10 seconds by default). `COMPLETE`
-means the receipt settled; inspect its operation outcome. `TIMED_OUT` leaves the
-receipt pending. `SCENARIO_CONTROL_RECEIPT` acknowledges one Scenario control,
-not completion of the whole Run. Cancellation and revoked access stop the wait
+means the receipt settled. Inspect its operation outcome. A `TIMED_OUT` wait
+can have a pending receipt or a complete receipt with unfinished
+[verification](#verify-a-patch-without-polling). `SCENARIO_CONTROL_RECEIPT`
+acknowledges one Scenario control. Check the Run separately.
+Cancellation and revoked access stop the wait
 without repeating an effect. Each agent connection can hold two combined
 Evidence, operation or Scenario waits; each Panel Session permits four.
 `get_status.serviceCapacity` reports the panel operation/document/wait ledgers.
@@ -399,12 +648,9 @@ Server Injection requires approval for each Client Message. Use
 `prepare_server_injection` and ask the user to review the exact current
 Client, Session, message body, sequence, timeout and enqueue choice.
 
-- **Website session** — On the target tab, the user opens the Workbench
-  extension icon and chooses **Approve Client Message**. DevTools can stay
-  closed. The popup can close after approval.
-- **Shared DevTools session** — The user reviews the existing Server
-  Injection document and chooses **Approve exact Client Message for agent
-  send**. Keep that panel visible. Hiding it clears the approval.
+Use the website session for this operation. On the target tab, the user
+opens the Workbench extension icon and chooses **Approve Client Message**.
+DevTools can stay closed. The popup can close after approval.
 
 After approval, use `execute_server_injection` with the preparation token
 and original request ID. `recover_server_injection` retrieves that preparation

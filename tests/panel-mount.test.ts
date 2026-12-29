@@ -33,6 +33,7 @@ const PANEL_SESSION_ID = "panel-00000000-0000-4000-8000-000000000011";
 type FakePort = {
   postedMessages: unknown[];
   messageListeners: Array<(message: unknown) => void>;
+  receive(message: unknown): void;
   disconnectListeners: Array<() => void>;
   disconnect: ReturnType<typeof vi.fn>;
   onMessage: { addListener(listener: (message: unknown) => void): void };
@@ -412,12 +413,12 @@ describe("production panel mount wiring", () => {
         origin: window.location.origin
       })
     );
-    port.messageListeners[0]?.({
+    port.receive({
       type: PANEL_STATUS_MESSAGE,
       panelSessionId: PANEL_SESSION_ID,
       status: "capturing"
     });
-    port.messageListeners[0]?.({
+    port.receive({
       type: PANEL_CAPTURE_MESSAGE,
       panelSessionId: PANEL_SESSION_ID,
       message: createCaptureMessage("item-update", {
@@ -427,7 +428,7 @@ describe("production panel mount wiring", () => {
         update: { fields: { value: 7 }, changedFields: { value: 7 } }
       })
     });
-    port.messageListeners[0]?.({
+    port.receive({
       type: PANEL_TOPOLOGY_SYNC_FRAME,
       frame: {
         type: TOPOLOGY_SYNC_BEGIN,
@@ -666,6 +667,9 @@ function createFakePort(): FakePort {
       addListener(listener: () => void) {
         port.disconnectListeners.push(listener);
       }
+    },
+    receive(message: unknown) {
+      port.messageListeners.forEach(listener => listener(message));
     },
     postMessage(message: unknown) {
       port.postedMessages.push(message);

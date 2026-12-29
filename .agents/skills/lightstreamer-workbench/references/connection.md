@@ -1,16 +1,33 @@
 # Connect through Workbench MCP
 
-Use the configured Workbench MCP server for the intended browser. The
-Node companion 0.2.0 needs the matching Workbench 2.2.0 extension.
-It connects to website sessions through Native Messaging. It does not
-require the DevTools panel, a page console or a debugger.
+Use the configured Workbench MCP server for the intended browser. Native
+Messaging allows website sessions with DevTools closed. Workbench 2.3.0
+and companion 0.3.0 support [COMMAND and JSON queries](query-planning.md#command-and-json-queries)
+and [row patches](local-injection.md#command-row-patch). If the store still
+offers Workbench 2.2.0, use companion 0.2.0 for website sessions until
+both updates are available.
 
 The user chooses **Allow on this website** from the extension icon on
-a regular tab. Older permissions do not carry over to this build. A grant
+a regular tab. Grants from 2.1.0 do not carry over. A grant
 covers all paths and regular tabs on the exact scheme, hostname and port
 in that profile. Local programs running as this user can use the companion.
-Requested Evidence can reach the model provider. Never allow a website or
-approve a Client Message for the user.
+Requested Evidence can reach the model provider. Never allow a website,
+share a panel or approve a Client Message for the user.
+
+## Check compatibility
+
+For the new COMMAND options verify both the live tool input schema and
+`get_status.readContract.commandReadVersion === 2`. A general read contract
+version of `2` also exists on older builds. If either check fails, use
+the ordinary reads below and the documented npm 0.2.0 fallbacks.
+
+For connection problems with companion 0.3.0, run
+`npx --yes lightstreamer-workbench-agent@0.3.0 doctor --browser chrome`
+under the browser’s user account. Substitute `firefox` or `edge` as needed.
+Check `installation`, `registration`, `connection`, `matchesBuild` and
+`compatibility`. A zero `authorizedTabs` count means no eligible open tab.
+This check never grants access or starts a website session. The
+0.2.0 CLI lacks `doctor`. Never run setup automatically to fix a warning.
 
 ## Website session lifecycle
 
@@ -36,6 +53,26 @@ a disconnect, rediscover the target and check the original receipt if
 available. A new session cannot recover an old receipt. Never repeat an
 operation with an uncertain outcome.
 
+## Read shared panel history
+
+Use Workbench 2.3.0 and companion 0.3.0. Workbench 2.2.0 exposes only
+website sessions through MCP. Never target a private panel.
+
+1. Verify the intended website session is active. Only the user can choose
+   **Share panel history…** and **Share history** in the toolbar. This can
+   expose retained and incoming Evidence from earlier pages and other
+   websites in this panel. Limit queries to the requested investigation.
+2. Call `list_panel_sessions` via MCP or the authorized extension background.
+   Match the exact tab, origin and `permission: "read"`. Stop on ambiguity
+   or a missing share. The `permission: "local"` entry is the separate
+   website session. Only website sessions appear in `list_sessions`.
+3. Verify the read ID with `get_status`. Use its `panelSessionId` only for
+   reads. Never inject, change a Scenario, call `stop_session` with this ID
+   or transfer Evidence references or cursors across sessions.
+4. **Stop sharing**, closing the panel, navigating to a new document or
+   ending the website session invalidates the read ID. Each new share has
+   a fresh ID. Rediscover it and verify the target again.
+
 ## Connection problems
 
 - **No Workbench server or tools** — Check the configured MCP entry and
@@ -54,6 +91,6 @@ operation with an uncertain outcome.
   redraw the application and retire the previous target. Wait for the
   new topology and committed Evidence before selecting a live target.
 
-For a separately requested direct browser connection or a shared DevTools
-panel, see [advanced access](direct-browser.md). A panel owns separate
+For a separately requested direct browser connection, see
+[advanced access](direct-browser.md). A panel owns separate
 history. Opening one cannot reveal a website session's Evidence.

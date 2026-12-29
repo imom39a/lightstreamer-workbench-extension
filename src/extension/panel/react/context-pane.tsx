@@ -5,7 +5,6 @@ import { TOPOLOGY_SENSITIVE_CATEGORIES, type TopologySensitiveCategory } from ".
 import type { Filter, TypedFilterValue } from "../../../core/filter-algebra";
 import type { EvidenceFilterActionDescriptor } from "../../../core/evidence-filter-actions";
 import type { AnalyticsClient } from "../../analytics/client";
-import type { AgentConnection } from "../agent-connection";
 import { ActivityContextSummary } from "./activity-context-summary";
 import type { FilterValueState } from "./filter-value-control";
 import { SelectedFilterActions } from "./filter-workflow";
@@ -84,15 +83,12 @@ export type ContextPaneProps = Readonly<{
   sessionSnapshot: WorkbenchSnapshot | null;
   shown: number;
   analytics: AnalyticsClient;
-  agentConnection: AgentConnection | undefined;
   contextLens: RefObject<HTMLElement | null>;
   contextCollapse: RefObject<HTMLButtonElement | null>;
   contextBody: RefObject<HTMLDivElement | null>;
   serverInjectionTrigger: RefObject<HTMLButtonElement | null>;
   scopedCopyTrigger: RefObject<HTMLButtonElement | null>;
   exportTrigger: RefObject<HTMLButtonElement | null>;
-  agentAccessDetails: RefObject<HTMLDetailsElement | null>;
-  agentAccessControl: RefObject<HTMLButtonElement | null>;
   actions: ContextPaneActions;
 }>;
 
@@ -124,15 +120,12 @@ export const ContextPane = memo(function ContextPane({
   sessionSnapshot,
   shown,
   analytics,
-  agentConnection,
   contextLens,
   contextCollapse,
   contextBody,
   serverInjectionTrigger,
   scopedCopyTrigger,
   exportTrigger,
-  agentAccessDetails,
-  agentAccessControl,
   actions
 }: ContextPaneProps): JSX.Element {
   const canCreateLocalInjectionDraft = localInjectionSelectedUpdate.available;
@@ -143,7 +136,7 @@ export const ContextPane = memo(function ContextPane({
         <aside className="workbench-react__pane workbench-react__context" id="workbench-context" aria-label="Context">
           <header className="workbench-react__pane-header"><div><span className="workbench-react__eyebrow">{contextMode === "actions" ? "Session operations" : contextMode === "export" ? "Scoped export" : selected ? `Selected Evidence · ${selected.source}` : "Runtime object"}</span><strong ref={contextLens} role="heading" aria-level={2} tabIndex={-1}>{contextMode === "actions" ? "Session operations" : contextMode === "export" ? "Export current Scope" : context.title}</strong></div><div>{contextMode !== "actions" ? <button ref={contextCollapse} className="workbench-react__context-collapse" type="button" onClick={actions.collapseContext}>Collapse Context</button> : null}{contextMode === "actions" ? <button type="button" onClick={actions.closeActions}>Back to prior investigation</button> : <button className="workbench-react__compact-back" type="button" onClick={actions.restoreEvidenceFocus}>Back to Evidence</button>}</div></header>
           <div className="workbench-react__context-body" ref={contextBody}>
-            {contextMode === "actions" && sessionSnapshot ? <SessionOperations snapshot={sessionSnapshot} shown={shown} analytics={analytics} agentConnection={agentConnection} agentAccessDetails={agentAccessDetails} agentAccessControl={agentAccessControl} scopedCopyTrigger={scopedCopyTrigger} exportTrigger={exportTrigger} onCommand={command => actions.dispatch(command)} onCopy={actions.copyScopedEvidence} onExport={actions.exportScope} /> : contextMode === "export" ? <section className="workbench-react__export" aria-label="Scoped export options">
+            {contextMode === "actions" && sessionSnapshot ? <SessionOperations snapshot={sessionSnapshot} shown={shown} analytics={analytics} scopedCopyTrigger={scopedCopyTrigger} exportTrigger={exportTrigger} onCommand={command => actions.dispatch(command)} onCopy={actions.copyScopedEvidence} onExport={actions.exportScope} /> : contextMode === "export" ? <section className="workbench-react__export" aria-label="Scoped export options">
               <p>Download the current Scope as versioned JSON or offline HTML. Credentials are always excluded.</p>
               {exportSnapshot.operation?.state === "preparing" ? <><p className="workbench-react__operation-progress" role="status" aria-live="polite" aria-busy="true">Preparing retained-Evidence export: {exportSnapshot.operation.progress.completed.toLocaleString()} of {(exportSnapshot.operation.progress.total ?? 0).toLocaleString()} Evidence.</p><button type="button" onClick={() => actions.dispatch({ type: "cancel-evidence-operation" })}>Cancel export</button></> : null}
               {exportSnapshot.operation && exportSnapshot.operation.state !== "preparing" && exportSnapshot.operation.error ? <p className="workbench-react__copy-status" role="status">{exportSnapshot.operation.error} {exportSnapshot.operation.recovery ?? ""}</p> : null}

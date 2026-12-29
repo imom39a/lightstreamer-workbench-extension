@@ -1,4 +1,4 @@
-Install Workbench 2.2.0 in the browser you use for your application. Open a page that uses the official Lightstreamer Web Client.
+Install Workbench in the browser you use for your application. Open a page that uses the official Lightstreamer Web Client.
 
 <div class="install-links">
   <a class="store-button" href="{{store}}" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
@@ -12,6 +12,8 @@ Choose how to inspect your first Item Update. [Connect an MCP agent](#connect-an
 Use Claude Code, Codex, Kiro or another local MCP client. DevTools can stay closed.
 
 Install [Node.js 22.12.0 or later](https://nodejs.org/en/download). Run the command for your browser **once** in a terminal. In Windows PowerShell, use `npx.cmd`.
+
+Check your installed version. **Workbench 2.3.0** uses companion **0.3.0** once it is available on npm. If the store still offers **2.2.0**, [use companion 0.2.0]({{site}}docs/agent-access/#workbench-220).
 
 {{browser-commands}}
 

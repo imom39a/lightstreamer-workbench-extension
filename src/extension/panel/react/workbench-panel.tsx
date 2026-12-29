@@ -19,7 +19,7 @@ import type { EvidenceFilterActionDescriptor } from "../../../core/evidence-filt
 import { renderTopologyHtmlReport } from "../topology-html-report";
 import { UNAVAILABLE_ANALYTICS, type AnalyticsClient } from "../../analytics/client";
 import { AgentAccessStatus } from "./agent-access";
-import type { AgentConnection } from "../agent-connection";
+import type { PanelAgentStatusStore } from "../agent-status";
 import { ActivityTimeline } from "./activity-timeline";
 import { NotificationsDocument } from "./notifications-document";
 import { activityRangeLabel } from "./activity-timeline-format";
@@ -60,7 +60,7 @@ const LazyServerInjectionDocument = lazy(async () => {
   return { default: module.ServerInjectionDocument };
 });
 
-export type WorkbenchPanelProps = { runtime: WorkbenchPanelRuntime; analytics?: AnalyticsClient; agentConnection?: AgentConnection };
+export type WorkbenchPanelProps = { runtime: WorkbenchPanelRuntime; analytics?: AnalyticsClient; agentStatus?: PanelAgentStatusStore };
 
 const NO_NOTIFICATION_ENTRIES: WorkbenchSnapshot["notifications"]["entries"] = Object.freeze([]);
 
@@ -84,7 +84,7 @@ function downloadText(filename: string, text: string, type: string): void {
 }
 
 /** React presentation for the Slice 1 read-only Scoped Evidence Workspace. */
-export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, agentConnection }: WorkbenchPanelProps): JSX.Element {
+export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, agentStatus }: WorkbenchPanelProps): JSX.Element {
   const subscribe = useMemo(() => (listener: () => void) => {
     runtime.reportPanelPerformanceEvent?.({ type: "subscription-active", active: true });
     const unsubscribe = runtime.subscribe(listener);
@@ -194,10 +194,6 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
   const scopeTypeahead = useRef("");
   const scopeTypeaheadReset = useRef<number | null>(null);
   const moreActionsTrigger = useRef<HTMLButtonElement | null>(null);
-  const actionsReturnTrigger = useRef<HTMLButtonElement | null>(null);
-  const agentAccessDetails = useRef<HTMLDetailsElement | null>(null);
-  const agentAccessControl = useRef<HTMLButtonElement | null>(null);
-  const actionsFocusAgent = useRef(false);
   const notificationsTrigger = useRef<HTMLButtonElement | null>(null);
   const evidenceModeTrigger = useRef<HTMLButtonElement | null>(null);
   const scopeTrigger = useRef<HTMLButtonElement | null>(null);
@@ -765,18 +761,8 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
     evidenceModeTrigger
   });
 
-  // Reads only refs, so it is identity-stable.
-  const focusActions = useCallback(() => {
-    if (actionsFocusAgent.current && agentAccessDetails.current) {
-      agentAccessDetails.current.open = true;
-      agentAccessControl.current?.focus();
-    } else contextLens.current?.focus();
-  }, []);
-
-  const openActions = (trigger: HTMLButtonElement, agent = false) => {
-    actionsReturnTrigger.current = trigger;
-    actionsFocusAgent.current = agent;
-    if (contextMode === "actions") { focusActions(); return; }
+  const openActions = () => {
+    if (contextMode === "actions") { contextLens.current?.focus(); return; }
     actionsEvidenceScrollTop.current = evidenceLedger.current?.scrollTop ?? 0;
     actionsContextScrollTop.current = contextBody.current?.scrollTop ?? 0;
     pendingActionsFocus.current = true;
@@ -953,10 +939,10 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
 
   useLayoutEffect(() => {
     if (!pendingActionsFocus.current || contextMode !== "actions") return;
-    focusActions();
+    contextLens.current?.focus();
     pendingActionsFocus.current = false;
     // Collapse and Context changes are deliberate retry triggers.
-  }, [focusActions, contextMode, contextCollapsed, snapshot.contextId]);
+  }, [contextMode, contextCollapsed, snapshot.contextId]);
 
   useFindInputFocus(find);
 
@@ -968,7 +954,7 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
     window.requestAnimationFrame(() => {
       if (evidenceLedger.current) evidenceLedger.current.scrollTop = actionsEvidenceScrollTop.current;
       if (contextBody.current) contextBody.current.scrollTop = actionsContextScrollTop.current;
-      (actionsReturnTrigger.current ?? moreActionsTrigger.current)?.focus();
+      moreActionsTrigger.current?.focus();
     });
     // Context changes are a deliberate retry trigger.
   }, [contextMode, snapshot.contextId]);
@@ -1082,13 +1068,13 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
         <strong className="workbench-react__operating-capture">Capture {captureOperation}</strong>
         <span className="workbench-react__operating-coverage" data-condition={coverage.toLowerCase()}>Coverage {coverage}</span>
         <span className="workbench-react__operating-view">View {evidenceMode}{newerCount ? ` · ${newerCount.toLocaleString()} newer` : ""}</span>
-        <AgentAccessStatus connection={agentConnection} disabled={!workspaceAvailable} expanded={workspaceAvailable && contextMode === "actions"} onOpen={trigger => openActions(trigger, true)} />
+        {agentStatus && <AgentAccessStatus store={agentStatus} />}
         <div className="workbench-react__operating-actions">
           <button type="button" aria-label="Back investigation" disabled={!snapshot.evidence.restoration.canBack} onClick={() => dispatch(runtime, { type: "back-investigation" })}>Back</button>
           <button type="button" aria-label="Forward investigation" disabled={!snapshot.evidence.restoration.canForward} onClick={() => dispatch(runtime, { type: "forward-investigation" })}>Forward</button>
           <button className="workbench-react__evidence-operation" type="button" ref={findTrigger} title="Find in Evidence (Control/Command+F)" disabled={notificationsOpen} aria-expanded={findOpen && !notificationsOpen} onClick={(event) => findOpen ? closeFind() : openFind(event.currentTarget)}>Find</button>
           <button className="workbench-react__evidence-operation" type="button" ref={filterTrigger} disabled={notificationsOpen} aria-expanded={filterOpen && !notificationsOpen} aria-controls="workbench-filter" onClick={(event) => filterOpen ? closeFilter() : openFilter(event.currentTarget)}>Filter</button>
-          <button ref={moreActionsTrigger} type="button" disabled={!workspaceAvailable} aria-controls={workspaceAvailable ? "workbench-context" : undefined} aria-expanded={workspaceAvailable && contextMode === "actions"} onClick={event => openActions(event.currentTarget)}>More actions</button>
+          <button ref={moreActionsTrigger} type="button" disabled={!workspaceAvailable} aria-controls={workspaceAvailable ? "workbench-context" : undefined} aria-expanded={workspaceAvailable && contextMode === "actions"} onClick={openActions}>More actions</button>
         </div>
       </header>
       {findOpen && !notificationsOpen ? <FindBar runtime={runtime} find={find} findState={findState} onInspectMatch={() => {
@@ -1239,15 +1225,12 @@ export function WorkbenchPanel({ runtime, analytics = UNAVAILABLE_ANALYTICS, age
           sessionSnapshot={contextMode === "actions" ? snapshot : null}
           shown={contextMode === "actions" ? shown : 0}
           analytics={analytics}
-          agentConnection={agentConnection}
           contextLens={contextLens}
           contextCollapse={contextCollapse}
           contextBody={contextBody}
           serverInjectionTrigger={serverInjectionTrigger}
           scopedCopyTrigger={scopedCopyTrigger}
           exportTrigger={exportTrigger}
-          agentAccessDetails={agentAccessDetails}
-          agentAccessControl={agentAccessControl}
           actions={contextActions}
         />
       </main>}

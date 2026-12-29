@@ -10,9 +10,10 @@ export type ScopeSearchNode = ScopeSearchStructureNode & Readonly<{
   lifecycle?: string;
   retired?: boolean;
   detail?: string;
+  subscriptionId?: string;
 }>;
 
-export type ScopeSearchField = "label" | "kind" | "identity" | "path" | "lifecycle" | "detail";
+export type ScopeSearchField = "label" | "kind" | "identity" | "path" | "lifecycle" | "detail" | "subscriptionId";
 
 export type ScopeSearchMatch = Readonly<{
   node: ScopeSearchNode;
@@ -54,6 +55,7 @@ export function createScopeSearchIndex(nodes: readonly ScopeSearchNode[]): Scope
     kind: node.kind,
     label: node.label,
     parentId: node.parentId,
+    ...(node.subscriptionId !== undefined ? { subscriptionId: node.subscriptionId } : {}),
     ...(node.lifecycle !== undefined ? { lifecycle: node.lifecycle } : {}),
     ...(node.retired !== undefined ? { retired: node.retired } : {}),
     ...(node.detail !== undefined ? { detail: node.detail } : {})
@@ -70,7 +72,7 @@ export function createScopeSearchIndex(nodes: readonly ScopeSearchNode[]): Scope
     }
     ancestors.reverse();
     const path = [...ancestors.map((ancestor) => ancestor.label), node.label].join(" / ");
-    const values: readonly [ScopeSearchField, string][] = [
+    const values: [ScopeSearchField, string][] = [
       ["label", node.label],
       ["kind", node.kind],
       ["identity", node.id],
@@ -78,6 +80,7 @@ export function createScopeSearchIndex(nodes: readonly ScopeSearchNode[]): Scope
       ["lifecycle", [node.lifecycle, node.retired ? "retired historical read-only" : null].filter(Boolean).join(" ")],
       ["detail", node.detail ?? ""]
     ];
+    if (node.subscriptionId !== undefined) values.push(["subscriptionId", node.subscriptionId]);
     return Object.freeze({
       node,
       path,

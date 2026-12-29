@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL_VERSION, AGENT_RESPONSE_CONTRACT, agentTimeoutCode, isReservedAgentCall, validateAgentCall } from "./protocol";
+import { AGENT_PROTOCOL_VERSION, AGENT_RESPONSE_CONTRACT, COMMAND_READ_VERSION, agentTimeoutCode, isReservedAgentCall, validateAgentCall } from "./protocol";
 import type { Message } from "./protocol";
 import { agentToolResultBytes } from "./tool-result";
 
@@ -7,7 +7,7 @@ export interface AgentPeer {
   close(): void;
 }
 
-export function globalListResult(name: string, items: readonly unknown[], args: Message) {
+export function globalListResult(name: string, items: readonly unknown[], args: Message, extensionVersion?: string) {
   const budget = Number(args.maxBytes ?? AGENT_RESPONSE_CONTRACT.defaultMaxBytes);
   if (args.offset === undefined && args.limit === undefined) {
     if (agentToolResultBytes(items) > budget) throw new Error(`RESULT_BUDGET_EXCEEDED: ${name} exceeds the response budget. Request a page with offset:0 and limit:50, then continue at nextOffset.`);
@@ -18,7 +18,8 @@ export function globalListResult(name: string, items: readonly unknown[], args: 
   for (;;) {
     const pageItems = items.slice(offset, offset + size);
     const nextOffset = offset + pageItems.length < items.length ? offset + pageItems.length : null;
-    const page = { items: pageItems, total: items.length, offset, nextOffset };
+    const page = { items: pageItems, total: items.length, offset, nextOffset,
+      ...(name === "list_authorized_tabs" && extensionVersion && { extensionVersion, commandReadVersion: COMMAND_READ_VERSION }) };
     if (agentToolResultBytes(page) <= budget) return page;
     if (size <= 1) throw new Error(`RESULT_BUDGET_EXCEEDED: One ${name} entry exceeds maxBytes. Request a larger maxBytes, up to 65536.`);
     size = Math.max(1, Math.floor(size / 2));

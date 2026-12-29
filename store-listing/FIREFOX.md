@@ -1,8 +1,6 @@
 # Firefox listing
 
-The description, reviewer guidance and [submission metadata](firefox-submission.json)
-cover the **2.2.0** candidate with optional Node companion **0.2.0**. See [the release record](../RELEASE.md) for submission
-and review status. The package names below identify the matching upload pair.
+December 29, 2026. This draft covers Workbench **2.3.0** and the optional npm companion **0.3.0**. Check [the release record](../RELEASE.md) for publication and review status. Use the pinned setup commands once the matching npm package is available. The package names below identify the matching upload pair.
 
 ## Version 2.0.11 submission record
 
@@ -47,8 +45,8 @@ this listing check does not add signed-install verification evidence.
 - License: Apache License 2.0.
 - Platform: desktop Firefox 140+ on Windows, macOS, and Linux; private browsing disabled.
 - Distribution: public listing on addons.mozilla.org, automatic public availability after approval if offered.
-- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.2.0.zip`.
-- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.2.0.zip`.
+- Extension ZIP: `release/lightstreamer-workbench-firefox-v2.3.0.zip`.
+- Reviewer source ZIP: `release/lightstreamer-workbench-firefox-source-v2.3.0.zip`.
 - Icon: `public/icons/icon-128.png`.
 - Screenshots: the five shared Workbench panel screenshots in `store-listing/screenshots/`, in the order recorded in [LISTING.md](LISTING.md).
 - Homepage: <https://imom39a.github.io/lightstreamer-workbench-extension/>.
@@ -60,23 +58,25 @@ this listing check does not add signed-install verification evidence.
 ```text
 Lightstreamer Workbench adds a developer-tools panel for applications using the official Lightstreamer Web Client.
 
-The store data categories describe information Workbench can handle inside inspected application payloads. Captured values can contain personal, health, financial, authentication, communication, or location information. Each category may be absent from an individual Panel Session. Workbench does not request access to the browser's history database or device location. Inspected URLs and application location values can still be part of the debugging data. Workbench excludes Evidence from usage analytics and sends none to maintainers.
+Inspected URLs and application values can contain personal, health, financial, authentication, communication or location data. Workbench requests no browser-history or device-location access. Evidence stays out of analytics and never goes to maintainers.
 
-Inspect clients, Sessions, Subscriptions, listeners, Item Updates, snapshots, COMMAND key lifecycles, and outbound Client Messages. Select Runtime Scope, read Ordered Evidence, and inspect complete Context. Find, Filter, Capture, Coverage, and Live/Frozen investigation work independently.
+Inspect clients, Sessions, Subscriptions, listeners, Item Updates, snapshots, COMMAND keys and Client Messages. Filter Evidence and freeze the view while Capture continues.
 
-Create protected Local Injection Drafts from captured updates or live COMMAND targets. Edit and validate raw JSON, then deliver an Item Update locally through the application's normal listeners. Compose ordered Scenarios with Steps and Checkpoints. Local Injection bypasses Lightstreamer Server but can trigger application actions.
+Edit and validate a Draft from captured updates or a live COMMAND row. Run a single update or a Scenario with Steps and Checkpoints. Local Injection delivers to application listeners without contacting the Lightstreamer Server. It can trigger application actions.
 
 Review a Client Message and its arguments before Server Injection sends it once through the client's current Session. Processed does not confirm a downstream business effect. Workbench never retries an Unknown outcome automatically.
 
-Agent access starts off. Choose Allow on this website in the toolbar to authorize every regular tab and path with that scheme, host and port in this profile. Allow sites again after upgrading. An agent can start a session, inspect Evidence and use Local Injection. Stop session keeps the grant. Revoke access ends all website sessions for that origin and removes the grant.
+Use the Workbench toolbar icon to control agent access. Access starts off on a new installation. Allow on this website covers every regular tab and path with that scheme, host and port in this profile. Website grants from 2.2.0 carry over. A trusted agent can start a separate session, inspect Evidence and use Local Injection with DevTools closed. Stop session keeps the grant. Revoke access ends all website sessions for that origin and removes the grant.
 
-The optional Node companion 0.2.0 connects local MCP clients through Native Messaging with DevTools closed. Programs running under your OS account can use the companion on allowed websites. Requested Evidence may reach your agent's model provider. Revoking the last website disconnects the host.
+Agents can filter nested JSON values, compare COMMAND rows and prepare a local change only if the row still matches. They can check whether a value held or changed again in captured updates. Verify what the application displayed separately.
 
-A trusted agent with existing browser debugging access can use website grants directly. To share an existing DevTools investigation separately, choose Agent access → Use browser agent in that panel. Turn it off or close the panel to end sharing. Each agent-prepared Client Message requires human approval of the exact message and arguments for one send.
+Use an agent with existing browser debugging access or connect a local MCP client through the optional Node companion 0.3.0. Other programs under your OS account can use the companion on allowed sites. Requested data may reach the agent's model provider. Revoking the last website disconnects the host.
 
-Each Panel Session temporarily retains up to 100,000 records or 256 MiB in IndexedDB, or 25,000 records or 128 MiB in memory fallback. Retention removes the oldest accepted prefix while Capture continues. Controlled Close attempts erasure. Abnormal termination may leave residual data until a safe cleanup. A new panel starts empty. JSON and offline HTML exports are deliberate local downloads.
+The DevTools header shows agent status. Panel history stays private unless you choose Share panel history… in the toolbar during an active website session on that tab, then confirm Share history. Agents and local programs using the companion can then read retained and incoming Evidence, including earlier websites inspected in this panel. Stop sharing ends future reads and keeps both sessions running. Closing the panel, changing documents or ending the website session also ends sharing. Each agent-prepared Client Message requires separate approval in the toolbar for one exact send.
 
-Firefox requires installation consent for sharing application data with an agent and potentially its model provider. This consent leaves website and panel access off. Browser debugging permissions are separate. Grant them only to an agent you trust.
+Each panel starts empty. Temporary history retains up to 100,000 records or 256 MiB in IndexedDB, or 25,000 records or 128 MiB in memory. Older records expire. Controlled Close attempts erasure. A crash may leave data until cleanup. JSON and offline HTML exports are deliberate local downloads.
+
+Firefox requires installation consent for sharing application data with an agent and potentially its model provider. Consent alone grants no website or panel access. Browser debugging permissions are separate. Grant them only to an agent you trust.
 
 Usage analytics starts Off. It sends fixed Workbench feature names, engagement time, coarse outcomes, version, event time, and a random installation identifier to Google Analytics only after both optional Firefox permission and the Workbench setting allow it. Captured Evidence, inspected URLs, and typed text are excluded. Cancel or Deny leaves analytics Off and Workbench usable. Opt-out or native permission removal stops collection and erases analytics identifiers.
 
@@ -93,7 +93,7 @@ provide additional permission and test details.
 ## nativeMessaging permission justification
 
 ```text
-Workbench uses nativeMessaging to exchange website tool calls and results with com.lightstreamer.workbench, a Node host installed separately for the current OS user and extension ID. This lets a local MCP client inspect Lightstreamer activity and test updates with DevTools closed. Setup grants no websites. After the user allows an origin, the browser can start the host on demand or at startup. Other programs under the same OS account can use it for allowed sites. Requested Evidence may reach the agent's model provider. Every agent-prepared Client Message requires human approval for one send. Revoking the last site disconnects the host. The host opens no network port and downloads no code.
+Workbench uses nativeMessaging to exchange calls and results with com.lightstreamer.workbench, an optional Node host installed for the current OS user and extension ID. A local MCP client can inspect Lightstreamer activity and test updates with DevTools closed. Setup grants no websites. The browser can start the host on demand or at startup when a website is allowed. Programs under the same OS account can use the host on allowed sites. A separate toolbar confirmation permits read-only access to retained and incoming DevTools panel Evidence, including earlier websites, for the active session on that tab. Requested data may reach the agent's model provider. Each agent Client Message requires human approval for one send. Revoking the last site disconnects the host. The host opens no network port and downloads no code.
 ```
 
 ## Reviewer instructions
@@ -115,33 +115,36 @@ those checks; its developer procedure is in [Firefox verification](../docs/firef
 The test driver creates disposable profiles and must never be used on a personal
 Firefox profile or publisher account.
 
-For the optional [Node companion](../docs/browser-agent.md), use Node 24 and
-the matching 2.2.0 [public checkout](https://github.com/imom39a/lightstreamer-workbench-extension)
-with companion 0.2.0. Keep DevTools closed and use a fresh profile.
+For the optional [Node companion](../docs/browser-agent.md), use Node 24 and a fresh profile. Keep the Workbench panel open.
 
 ```sh
-npm ci
-npm run build:agent
-node agent/dist/cli.mjs setup --browser firefox
+npx --yes lightstreamer-workbench-agent@0.3.0 setup --browser firefox
 ```
 
-Merge the printed entry into a local MCP client and restart it. Check the
-toolbar starts with access off. Choose **Allow on this website** and confirm
-**Node companion connected.** Call `list_authorized_tabs`, `start_session`
-with its exact `tabId` and `origin`, then `get_status` and `stop_session` with
-the returned `panelSessionId`. Stop leaves permission in place. Revoke the
-last website and confirm disconnection. Remove the MCP entry and run
-`node agent/dist/cli.mjs uninstall --browser firefox`.
+Merge the printed entry into an MCP client and restart it. Choose **Allow on
+this website** in the Workbench toolbar popup. Run `list_authorized_tabs`,
+then `start_session` with the matching `tabId` and `origin`. Run `get_status`
+with the returned website `panelSessionId`. Check that the panel header
+shows **Agent session active** and `list_panel_sessions` is empty.
+
+With only the demo in the panel history, choose **Share panel history…**
+in the toolbar and confirm **Share history**. Check that the header shows
+**Panel history shared**. Use the separate read-only ID from
+`list_panel_sessions` for `query_evidence`. Choose **Stop sharing** and check
+that this ID no longer works. The website session should still answer
+`get_status`. Run `stop_session` with the website ID. Verify that access
+remains allowed, then choose **Revoke access**. Revoking the last website
+disconnects the host. Remove the MCP entry and uninstall the companion.
+
+```sh
+npx --yes lightstreamer-workbench-agent@0.3.0 uninstall --browser firefox
+```
 
 For optional [direct access](../docs/browser-agent-advanced.md), use a
 trusted debugger targeting the installed add-on's background view.
 Agent-prepared Server Injection requires human approval in the toolbar
 popup. The `activeTab` and `scripting` permissions let the reviewed send
 use the packaged page bridge on that tab.
-
-Separately choose **Agent access → Use browser agent** inside DevTools.
-Target the add-on's `devtools_panel` view to read `list_panel_sessions`.
-Turn access off and confirm the panel API disappears.
 
 For analytics, open **More actions → Help & resources → Usage analytics**.
 It starts Off. Selecting On opens a consent window; **Request Firefox permission**
@@ -167,10 +170,7 @@ Required native sharing categories cover `websiteContent`, `browsingActivity`,
 captured fields shared with a browser agent can contain these categories.
 Recognized credential redaction does not guarantee their absence. Requested
 data can reach the agent and its model provider. Workbench keeps application
-data out of analytics and does not send it to the maintainers. Required
-installation consent leaves access off until the user allows a website or
-shares a panel. Website grants from 2.1.0 do not carry over. Local programs
-under the same OS account can use the companion on authorized sites.
+data out of analytics and does not send it to the maintainers. Installation consent alone grants no website or panel access. Grants from 2.2.0 carry over. Local programs under the same OS account can use the companion on authorized sites. Separate toolbar confirmation permits read-only access to retained and incoming panel Evidence, which can include earlier websites without a current grant.
 
 Optional `technicalAndInteraction` is exclusively fixed usage analytics sent
 to Google Analytics after native consent and the Workbench preference. The

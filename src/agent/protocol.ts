@@ -9,7 +9,9 @@ import type { AgentToolArgumentName, AgentToolArguments } from "./tool-arguments
 export const AGENT_PROTOCOL_VERSION = 1;
 export type Message = Record<string, unknown>;
 export const AGENT_MAX_BYTES = 512 * 1024;
-export const AGENT_READ_CONTRACT = Object.freeze({ version: 2, defaultMaxBytes: 8192, maxBytes: 65536 });
+/** Distinguish COMMAND features in builds with the same release number. */
+export const COMMAND_READ_VERSION = 2;
+export const AGENT_READ_CONTRACT = Object.freeze({ version: 2, commandReadVersion: COMMAND_READ_VERSION, defaultMaxBytes: 8192, maxBytes: 65536 });
 /** Budget the complete tool result, including its text and structured copies. */
 export const AGENT_RESPONSE_CONTRACT = Object.freeze({ defaultMaxBytes: 8192, maxBytes: 65536 });
 export type AgentPermission = "off" | "read" | "local";
@@ -46,16 +48,20 @@ const workBudget = object({
 });
 const sequenceWindow = object({ after: integer(Number.MAX_SAFE_INTEGER), through: integer(Number.MAX_SAFE_INTEGER) }, ["after"]);
 const fieldName: Schema = { type: "string", minLength: 1, maxLength: 256 };
+const fieldPath: Schema = { type: "array", minItems: 1, maxItems: 8, items: fieldName };
 const fieldPredicate: Schema = { oneOf: [
-  object({ field: fieldName, op: { type: "string", enum: ["eq"] }, value: scalar }, ["field", "op", "value"]),
-  object({ field: fieldName, op: { type: "string", enum: ["in"] }, values: { type: "array", minItems: 1, maxItems: 32, items: scalar } }, ["field", "op", "values"]),
+  object({ field: fieldName, path: fieldPath, op: { type: "string", enum: ["eq"] }, value: scalar }, ["field", "op", "value"]),
+  object({ field: fieldName, path: fieldPath, op: { type: "string", enum: ["in"] }, values: { type: "array", minItems: 1, maxItems: 32, items: scalar } }, ["field", "op", "values"]),
   object({ field: fieldName, op: { type: "string", enum: ["exists"] }, present: { type: "boolean" } }, ["field", "op"]),
   object({ field: fieldName, op: { type: "string", enum: ["value-state"] }, state: { type: "string", enum: ["concrete", "ambiguous-null", "unavailable", "redacted", "unresolved-wire-difference"] } }, ["field", "op", "state"]),
   object({ field: fieldName, op: { type: "string", enum: ["changed"] }, changed: { type: "boolean" } }, ["field", "op"]),
-  object({ field: fieldName, op: { type: "string", enum: ["range"] }, type: { type: "string", enum: ["number"] }, convert: { type: "string", enum: ["number-string"] }, min: { type: "number" }, max: { type: "number" } }, ["field", "op", "type"]),
-  object({ field: fieldName, op: { type: "string", enum: ["range"] }, type: { type: "string", enum: ["string"] }, min: { type: "string" }, max: { type: "string" } }, ["field", "op", "type"])
+  object({ field: fieldName, path: fieldPath, op: { type: "string", enum: ["range"] }, type: { type: "string", enum: ["number"] }, convert: { type: "string", enum: ["number-string"] }, min: { type: "number" }, max: { type: "number" } }, ["field", "op", "type"]),
+  object({ field: fieldName, path: fieldPath, op: { type: "string", enum: ["range"] }, type: { type: "string", enum: ["string"] }, min: { type: "string" }, max: { type: "string" } }, ["field", "op", "type"])
 ] };
 const fieldPredicates: Schema = { type: "array", maxItems: 32, items: fieldPredicate };
+// changed describes an individual Item Update, never a current key.
+export const commandFieldPredicates: Schema = { ...fieldPredicates, minItems: 1,
+  items: { oneOf: fieldPredicate.oneOf!.filter(variant => !variant.properties?.changed) } };
 const aggregate = object({ unit: { type: "string", enum: ["evidence-records", "distinct-logical-updates"] },
   groupBy: { type: "array", minItems: 1, maxItems: 4, items: fieldName }, timeBucketMs: { ...integer(86400000), minimum: 1 }, maxGroups: { ...integer(100), minimum: 1 } }, ["unit"]);
 const querySchema = {
@@ -112,6 +118,8 @@ const statusServiceCapacity = object({
 }, ["operations", "documents", "waits", "documentPreparing", "document"]);
 const commandTarget = { scopeId: text, pageEpoch: text, projection: { type: "string", enum: ["observed-server", "local-effective"] },
   item: object({ name: { oneOf: [text, { type: "null" }] }, position: { oneOf: [{ ...integer(Number.MAX_SAFE_INTEGER), minimum: 1 }, { type: "null" }] } }, ["name", "position"]), fields, maxBytes };
+const directCommandTarget = { ...commandTarget, compact: { type: "boolean" }, subscription: text,
+  itemPosition: { ...integer(Number.MAX_SAFE_INTEGER), minimum: 1 } };
 const commandReadTarget = object({ scopeId: text, pageEpoch: text, subscriptionId: text, item: commandTarget.item }, ["scopeId", "pageEpoch", "subscriptionId", "item"]);
 const commandKeySuccess: Schema = {
   type: "object", additionalProperties: true,
@@ -129,27 +137,89 @@ const commandKeySuccess: Schema = {
     limitations: { type: "array", items: { type: "string" } }
   }
 };
+const recoverySchema = object({ action: { type: "string" }, thisCallDelivered: { const: false } }, ["action"]);
 const bundleResultIdentity = { id: memberId, kind: { type: "string", enum: ["evidence", "summary", "aggregate", "command-key", "command-keys", "command-rows"] } };
 const bundleResult: Schema = { oneOf: [
   object({ ...bundleResultIdentity, status: { type: "string", enum: ["OK"] }, result: { type: "object", additionalProperties: true } }, ["id", "kind", "status", "result"]),
-  object({ ...bundleResultIdentity, status: { type: "string", enum: ["ERROR", "ALIGNMENT_UNAVAILABLE"] }, error: { type: "object", additionalProperties: true, required: ["code", "message"], properties: { code: text, message: { type: "string" }, automaticRetry: { type: "boolean", const: false } } } }, ["id", "kind", "status", "error"])
+  object({ ...bundleResultIdentity, status: { type: "string", enum: ["ERROR", "ALIGNMENT_UNAVAILABLE"] }, error: { type: "object", additionalProperties: true, required: ["code", "message"], properties: { code: text, message: { type: "string" }, automaticRetry: { type: "boolean", const: false }, recovery: recoverySchema } } }, ["id", "kind", "status", "error"])
 ] };
 const bundleQuery = Object.fromEntries(Object.entries(querySchema).filter(([key]) => !["at", "cursor", "workBudget", "maxBytes", "discover"].includes(key)));
 const bundleCommand = Object.fromEntries(Object.entries(commandTarget).filter(([key]) => !["pageEpoch", "maxBytes"].includes(key)));
+const comparisonOptions = { snapshot: { type: "boolean" }, compareTo: text };
 const bundleOperation: Schema = { oneOf: [
   object({ id: memberId, kind: { type: "string", enum: ["evidence"] }, args: object(bundleQuery) }, ["id", "kind", "args"]),
   object({ id: memberId, kind: { type: "string", enum: ["summary"] }, args: object({ ...Object.fromEntries(Object.entries(bundleQuery).filter(([key]) => !["fields", "includePayload", "order"].includes(key))), facet: { type: "string", enum: FACET_DESCRIPTORS.map(entry => entry.key) } }) }, ["id", "kind", "args"]),
   object({ id: memberId, kind: { type: "string", enum: ["aggregate"] }, args: object({ ...Object.fromEntries(Object.entries(bundleQuery).filter(([key]) => !["fields", "includePayload", "order", "limit"].includes(key))), aggregate }, ["aggregate"]) }, ["id", "kind", "args"]),
-  object({ id: memberId, kind: { type: "string", enum: ["command-key"] }, args: object({ ...bundleCommand, key: text }, ["scopeId", "projection", "item", "key"]) }, ["id", "kind", "args"]),
+  object({ id: memberId, kind: { type: "string", enum: ["command-key"] }, args: object({ ...bundleCommand, ...comparisonOptions, key: text }, ["scopeId", "projection", "item", "key"]) }, ["id", "kind", "args"]),
   object({ id: memberId, kind: { type: "string", enum: ["command-keys"] }, args: object({ ...bundleCommand, keys: { type: "array", minItems: 1, maxItems: 32, items: text } }, ["scopeId", "projection", "item", "keys"]) }, ["id", "kind", "args"]),
-  object({ id: memberId, kind: { type: "string", enum: ["command-rows"] }, args: object({ ...bundleCommand, limit: { ...integer(100), minimum: 1 } }, ["scopeId", "projection", "item"]) }, ["id", "kind", "args"])
+  object({ id: memberId, kind: { type: "string", enum: ["command-rows"] }, args: object({ ...bundleCommand, keyContains: text, fieldPredicates: commandFieldPredicates, limit: { ...integer(100), minimum: 1 } }, ["scopeId", "projection", "item"]) }, ["id", "kind", "args"])
 ] };
+// Compact responses keep a shared boundary for the page. Only a full
+// readPoint from the default shape can be reused for aligned Evidence reads.
+const compactBoundary = object({ intervalId: text, sequence: { oneOf: [integer(Number.MAX_SAFE_INTEGER), { type: "null" }] } }, ["intervalId", "sequence"]);
+const compactRow = {
+  presence: commandKeySuccess.properties!.presence, fields: commandKeySuccess.properties!.fields,
+  fieldsTotal: integer(Number.MAX_SAFE_INTEGER), fieldsRequested: integer(32), fieldsReturned: integer(32), truncated: { type: "boolean" }
+};
+const compactResult = {
+  compact: { const: true }, status: { const: "ok" }, projection: commandTarget.projection,
+  boundary: compactBoundary, limitations: commandKeySuccess.properties!.limitations
+};
+function commandSuccess(name: string, full: Schema): Schema {
+  const fields = name === "query_command_state"
+    ? { ...compactResult, target: commandKeySuccess.properties!.target, ...compactRow }
+    : { ...compactResult, target: commandReadTarget,
+        rows: { type: "array", items: object({ key: text, ...compactRow }, ["key", ...Object.keys(compactRow)]) } };
+  return { oneOf: [full, object(fields, Object.keys(fields))] };
+}
+function commandRowsSuccess(): Schema {
+  const count = integer(Number.MAX_SAFE_INTEGER);
+  const evaluation = { unavailableFields: count, redactedFields: count, indeterminateFields: count, numericConversionFailures: count, inconclusiveRows: count };
+  const fieldEvaluation = object(evaluation, Object.keys(evaluation));
+  const common = { status: { const: "ok" }, projection: commandTarget.projection, revision: count, total: count,
+    nextCursor: { oneOf: [text, { type: "null" }] } };
+  const full = { ...common, readPoint, rows: { type: "array", maxItems: 100, items: commandKeySuccess } };
+  const variants: Schema[] = [];
+  for (const page of [false, true]) {
+    const locator: Record<string, Schema> = page ? { within: { const: "page" } } : { target: commandReadTarget };
+    const item = { key: text, ...compactRow, ...(page ? { target: commandKeySuccess.properties!.target } : {}) };
+    const compact = { ...common, ...compactResult, rows: { type: "array", maxItems: 100, items: object(item, Object.keys(item)) } };
+    for (const shape of [full, compact]) {
+      const required = [...Object.keys(shape), ...Object.keys(locator), ...(page ? ["fieldEvaluation"] : [])];
+      variants.push(object({ ...shape, ...locator, fieldEvaluation, limitations: compactResult.limitations }, required));
+    }
+  }
+  return { oneOf: variants };
+}
+function commandStateSuccess(): Schema {
+  const variants = commandSuccess("query_command_state", commandKeySuccess).oneOf!;
+  const [full, compact] = variants;
+  const presence = commandKeySuccess.properties!.presence.properties!.state;
+  const comparison = object({
+    status: { enum: ["CHANGED", "UNCHANGED", "INCONCLUSIVE"] },
+    from: integer(Number.MAX_SAFE_INTEGER), through: integer(Number.MAX_SAFE_INTEGER),
+    presence: object({ before: presence, after: presence }, ["before", "after"]),
+    changes: { type: "array", maxItems: 32, items: object({
+      field: text, before: scalar, after: scalar, source: { oneOf: [text, { type: "null" }] },
+      sequence: compactBoundary.properties!.sequence
+    }, ["field", "source", "sequence"]) },
+    inconclusiveFields: { type: "array", maxItems: 32, items: text }
+  }, ["status", "from", "through", "presence", "changes", "inconclusiveFields"]);
+  const common = { status: compactResult.status, projection: commandTarget.projection,
+    target: commandKeySuccess.properties!.target, limitations: compactResult.limitations, comparison };
+  return { oneOf: [
+    { ...full, properties: { ...full.properties, snapshotId: text } },
+    { ...compact, properties: { ...compact.properties, snapshotId: text } },
+    object({ ...common, readPoint }, [...Object.keys(common), "readPoint"]),
+    object({ ...common, compact: compactResult.compact, boundary: compactBoundary }, [...Object.keys(common), "compact", "boundary"])
+  ] };
+}
 const rawInputSchemas = new Map<string, Schema>();
 export const AGENT_TOOLS = [
   tool("list_panel_sessions", "List Panel Sessions. Page with offset/limit. Restart on connection changes.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
   tool("get_status", "Read capability, Capture, Coverage, retention, read budgets and remaining service capacity.", {}),
   tool("list_scope", "Page clients, Sessions, Subscriptions and items with nextOffset.", { offset: integer(100000), limit: { ...integer(100), minimum: 1 }, maxBytes }),
-  tool("search_scope", "Search all structural Scopes without UI effects. Continue with only panelSessionId/cursor.", { text, kind: { type: "string", enum: ["page", "client", "session", "subscription", "item", "listener"] }, parentScopeId: text, limit: { ...integer(100), minimum: 1 }, cursor: text, maxBytes }),
+  tool("search_scope", "Search Scope text including Subscription IDs. Verify the exact subscriptionId before use. Continue with only panelSessionId/cursor.", { text, kind: { type: "string", enum: ["page", "client", "session", "subscription", "item", "listener"] }, parentScopeId: text, limit: { ...integer(100), minimum: 1 }, cursor: text, maxBytes }),
   tool("get_scope", "Read source, mode, item and declared fields via readContext without Injection. Use schema.nextOffset as fieldOffset.", { scopeId: text, fieldOffset: integer(Number.MAX_SAFE_INTEGER), fieldLimit: { ...integer(32), minimum: 1 }, maxBytes }, ["scopeId"]),
   tool("read_bundle", "Run 1–8 fixed read-only queries at one Evidence boundary. COMMAND reads require alignment; each error is explicit.", { pageEpoch: text, at: querySchema.at, operations: { type: "array", minItems: 1, maxItems: 8, items: bundleOperation }, workBudget, maxBytes }, ["pageEpoch", "operations"]),
   tool("generate_agent_candidates", "Expand a deterministic single-target matrix and validate the ordered plan. Publishes no document or Injection.", {
@@ -158,15 +228,13 @@ export const AGENT_TOOLS = [
     assignments: { type: "object", additionalProperties: { type: "array", minItems: 1, maxItems: 32, items: {} } },
     delaysMs: { type: "array", minItems: 1, maxItems: 100, items: integer(3600000) }, maxBytes
   }, ["pageEpoch", "base"]),
-  tool("query_command_state", "Read an exact derived COMMAND key at its applied Evidence boundary. Limited history can make presence inconclusive.", {
-    scopeId: text, pageEpoch: text, projection: { type: "string", enum: ["observed-server", "local-effective"] },
-    item: object({ name: { oneOf: [text, { type: "null" }] }, position: { oneOf: [{ ...integer(Number.MAX_SAFE_INTEGER), minimum: 1 }, { type: "null" }] } }, ["name", "position"]),
-    key: text, fields, maxBytes
-  }, ["scopeId", "pageEpoch", "projection", "item", "key"]),
-  tool("query_command_rows", "Page active COMMAND rows; continue with only panelSessionId/cursor. Revision drift requires a new read.", { ...commandTarget, limit: { ...integer(100), minimum: 1 }, cursor: text }),
-  tool("query_command_keys", "Compare up to 32 exact COMMAND keys at one boundary with field certainty. Unknown keys do not prove absence.", { ...commandTarget, keys: { type: "array", minItems: 1, maxItems: 32, items: text } }, ["scopeId", "pageEpoch", "projection", "item", "keys"]),
-  tool("query_evidence", "Read scoped Evidence. where filters facets; fieldPredicates AND declared fields (no JSON paths). Select fields/payload; continue with only panelSessionId/cursor.", querySchema),
-  tool("search_evidence", "Search scoped Evidence text. Excerpts use returned fields; NO_SHAREABLE_EXCERPT.reason explains omissions, not redaction or identity. Continue with only panelSessionId/cursor.", { text, within, scopeId: text, where, fields, maxBytes, workBudget, sequenceWindow, at: querySchema.at, limit: { ...integer(100), minimum: 1 }, cursor: text, includePayload: { type: "boolean" } }),
+  tool("query_command_state", "Read one COMMAND key via scopeId + item or subscription + itemPosition. Select fields like data.id. Use snapshot:true then compareTo:snapshotId with identical fields for changes. compact:true shortens provenance and parses JSON.", {
+    ...directCommandTarget, ...comparisonOptions, key: text
+  }, ["pageEpoch", "projection", "key"]),
+  tool("query_command_rows", "Page current rows by scopeId + item or subscription + itemPosition. within:'page' searches live COMMAND items. AND fieldPredicates with literal case-sensitive keyContains. Select fields:['data.id']. Continue with only panelSessionId/cursor.", { ...directCommandTarget, within: { type: "string", enum: ["page"] }, keyContains: text, fieldPredicates: commandFieldPredicates, limit: { ...integer(100), minimum: 1 }, cursor: text }),
+  tool("query_command_keys", "Compare up to 32 exact COMMAND keys using scopeId + item or subscription + itemPosition. Use compact:true for parsed JSON and one boundary.", { ...directCommandTarget, keys: { type: "array", minItems: 1, maxItems: 32, items: text } }, ["pageEpoch", "projection", "keys"]),
+  tool("query_evidence", "Read scoped Evidence. where filters facets. fieldPredicates AND declared fields. For encoded JSON use {field:\"data\",path:[\"id\"],op:\"eq\",value:1} and fields:[\"data.id\"]. Continue with only panelSessionId/cursor.", querySchema),
+  tool("search_evidence", "Search scoped Evidence text. Request fields like data.id for scalar JSON values. Excerpts use returned fields; NO_SHAREABLE_EXCERPT.reason explains omissions, not redaction or identity. Continue with only panelSessionId/cursor.", { text, within, scopeId: text, where, fields, maxBytes, workBudget, sequenceWindow, at: querySchema.at, limit: { ...integer(100), minimum: 1 }, cursor: text, includePayload: { type: "boolean" } }),
   tool("summarize_evidence", "Count retained matching Evidence and optional facet values. Historical keys are not active COMMAND rows.", { ...summarySchema, facet: { type: "string", enum: FACET_DESCRIPTORS.map(entry => entry.key) } }),
   tool("aggregate_evidence", "Aggregate declared fields/time buckets with explicit Evidence or logical-update units and reported omissions/uncertainty.", {
     ...Object.fromEntries(Object.entries(querySchema).filter(([key]) => !["fields", "includePayload", "cursor", "limit", "discover", "order"].includes(key))), aggregate
@@ -176,14 +244,20 @@ export const AGENT_TOOLS = [
   tool("get_evidence", "Read one retained identity; prefer selected fields. Full payload is opt-in. Budget errors give measured maxBytes. Client Message bodies and credentials remain redacted.", { evidence: identity, fields, includePayload: { type: "boolean" }, maxBytes }, ["evidence"]),
   tool("query_diagnostics", "Read normalized Diagnostic Observations; continue with nextAfter. Limited coverage cannot prove absence.", { after: object({ intervalId: text, sequence: integer(Number.MAX_SAFE_INTEGER) }, ["intervalId", "sequence"]), limit: { ...integer(100), minimum: 1 }, maxBytes }),
   tool("update_agent_document", "Edit the unchanged agent Draft/Step using typed/JSON input and current token; returns a rotated token.", { token: text, document: documentInput, stepId: memberId, requestId: text, maxBytes }, ["token", "document"], true),
-  tool("prepare_local_injection", "Prepare a visible Draft from exact Evidence or live supported item Scope. Omit document to copy the source's complete editable template first. Returned documentContract describes required fields and expanded JSON. Does not inject.", { ...sourceProperties, pageEpoch: text, requestId: text, maxBytes }, ["pageEpoch"], true),
+  tool("prepare_local_injection", "Prepare a Draft from Evidence or a live item. Omit document to copy its template. For a COMMAND UPDATE supply scopeId, key and patch keyed by declared field, e.g. {data:{value:1}}. Merges the local-effective row. Guard with ifMatches (all eq) or ifRow (intervalId and row sequence). Review the returned documentContract. Execute needs its own requestId.", { ...sourceProperties, key: text, patch: { type: "object", additionalProperties: true },
+    ifMatches: { type: "array", minItems: 1, maxItems: 32, items: fieldPredicate.oneOf![0] },
+    ifRow: object({ intervalId: text, sequence: { ...integer(Number.MAX_SAFE_INTEGER), minimum: 1 } }, ["intervalId", "sequence"]),
+    pageEpoch: text, requestId: text, maxBytes }, ["pageEpoch"], true),
   tool("prepare_server_injection", "Prepare an exact Client/Session message for visible human review. Local access does not approve sending.", { pageEpoch: text, clientId: text, sessionId: text, message: { type: "string", minLength: 1, maxLength: 64 * 1024 }, sequence: text, delayTimeout: { oneOf: [{ type: "null" }, integer(Number.MAX_SAFE_INTEGER)] }, enqueueWhileDisconnected: { type: "boolean" }, requestId: text, maxBytes }, ["pageEpoch", "clientId", "sessionId", "message", "sequence", "delayTimeout", "enqueueWhileDisconnected", "requestId"], true),
   tool("execute_server_injection", "Send once only after a human approves this exact Client/Session/message/options in Workbench. Same requestId returns its receipt; no resend.", { token: text, requestId: text }, ["token", "requestId"], true),
   tool("recover_server_injection", "Read the exact agent Server Injection preparation or send receipt by requestId; without it, read the current agent-owned document. Never sends.", { requestId: text, maxBytes }),
   tool("abort_server_injection", "Discard the unchanged unexecuted agent Server Injection by its current token. Cannot send or approve.", { token: text }, ["token"], true),
-  tool("execute_local_injection", "Execute a reviewed Local Injection once. Inspect the same requestId after uncertainty; never retry delivery with a new id.", { token: text, requestId: text }, ["token", "requestId"], true),
-  tool("get_operation", "Read an existing Local/Server Injection outcome or Scenario control receipt without repeating it. Use wait_for_scenario for Run progress.", { requestId: text, maxBytes }, ["requestId"]),
-  tool("wait_for_operation", "Wait ≤20 seconds for a Local/control receipt, not Run completion. Read Server receipts with get_operation; never repeat effects.", { requestId: text, timeoutMs: integer(20000), maxBytes }, ["requestId"]),
+  tool("execute_local_injection", "Execute a reviewed Local Injection once with its own requestId, distinct from prepare. Check that ID after uncertainty. Never retry an uncertain delivery with a new ID.", { token: text, requestId: text }, ["token", "requestId"], true),
+  tool("get_operation", "Read a receipt without repeating an operation. For a row patch, check later server activity in rowStatus. Use wait_for_scenario for Run progress.", { requestId: text, maxBytes }, ["requestId"]),
+  tool("wait_for_operation", "Wait ≤20 seconds for a Local/control receipt. For a row patch, expect checks a field or dotted JSON scalar in Local Effective COMMAND State from delivery through stableForMs. Use get_operation for Server receipts. Never repeat effects.", {
+    requestId: text, timeoutMs: integer(20000), maxBytes,
+    expect: object({ field: fieldName, equals: scalar, stableForMs: integer(20000) }, ["field", "equals", "stableForMs"])
+  }, ["requestId"]),
   tool("wait_for_scenario", "Wait for an exact Run/revision change or terminal state. Cancellation/revocation ends the wait; timeout proves no progress.", { runId: text, pageEpoch: text, afterRevision: integer(Number.MAX_SAFE_INTEGER), timeoutMs: integer(20000), maxBytes }, ["runId", "pageEpoch"]),
   tool("validate_agent_candidate", "Validate a Draft or ordered plan without publication. Compact results preserve whole-plan verdict/reason/counts.", { pageEpoch: text, draft: source, members: { type: "array", minItems: 1, maxItems: 200, items: scenarioMember }, replace: object({ scenarioId: text, revision: integer(Number.MAX_SAFE_INTEGER) }, ["scenarioId", "revision"]), maxBytes }, ["pageEpoch"]),
   tool("prepare_scenario", "Prepare one ordered target with explicit Steps/Checkpoints for review. Human Drafts remain protected.", { pageEpoch: text, members: { type: "array", minItems: 1, maxItems: 200, items: scenarioMember }, steps: { type: "array", minItems: 1, maxItems: 100, items: object({ ...sourceProperties, delayMs: integer(3600000) }) }, replace: object({ scenarioId: text, revision: integer(Number.MAX_SAFE_INTEGER) }, ["scenarioId", "revision"]), requestId: text, maxBytes }, ["pageEpoch"], true),
@@ -220,19 +294,14 @@ function tool<N extends string>(name: N, description: string, properties: Record
   : name === "prepare_local_injection" || name === "prepare_scenario" || name === "update_agent_document" ? documentPreviewSuccess
   : name === "recover_agent_document" ? recoverDocumentSuccess
   : name === "abort_agent_document" ? object({ aborted: { type: "boolean", enum: [true] } }, ["aborted"])
-  : name === "query_command_state" ? commandKeySuccess
-  : name === "query_command_rows" ? {
-    type: "object", additionalProperties: true, required: ["status", "revision", "total", "projection", "target", "readPoint", "rows", "nextCursor"], properties: {
-      status: { type: "string", enum: ["ok"] }, revision: integer(Number.MAX_SAFE_INTEGER), total: integer(Number.MAX_SAFE_INTEGER),
-      projection: commandTarget.projection, target: commandReadTarget, readPoint,
-      rows: { type: "array", maxItems: 100, items: commandKeySuccess }, nextCursor: { oneOf: [text, { type: "null" }] }
-    }
-  } : name === "query_command_keys" ? {
+  : name === "query_command_state" ? commandStateSuccess()
+  : name === "query_command_rows" ? commandRowsSuccess()
+  : name === "query_command_keys" ? commandSuccess(name, {
     type: "object", additionalProperties: true, required: ["status", "projection", "readPoint", "rows", "limitations"], properties: {
       status: { type: "string", enum: ["ok"] }, projection: commandTarget.projection, readPoint,
       rows: { type: "array", minItems: 1, maxItems: 32, items: commandKeySuccess }, limitations: { type: "array", items: { type: "string" } }
     }
-  } : name === "read_bundle" ? {
+  }) : name === "read_bundle" ? {
     type: "object", additionalProperties: true, required: ["status", "readPoint", "pageEpoch", "results", "work", "limitations"], properties: {
       status: { type: "string", enum: ["COMPLETE", "LIMITED"] }, readPoint, pageEpoch: text,
       results: { type: "array", minItems: 1, maxItems: 8, items: bundleResult }, work: object({ maxReads: { ...integer(8), minimum: 1 }, perRead: workBudget }, ["maxReads", "perRead"]),
@@ -292,7 +361,8 @@ function tool<N extends string>(name: N, description: string, properties: Record
   // machine-readable failure envelope valid for every declared output schema.
   const failureSchema: Schema = { type: "object", required: ["error"], properties: { error: {
     type: "object", required: ["code", "message", "automaticRetry"], properties: {
-      code: { type: "string" }, message: { type: "string" }, automaticRetry: { type: "boolean", const: false }
+      code: { type: "string" }, message: { type: "string" }, automaticRetry: { type: "boolean", const: false },
+      recovery: recoverySchema
     }
   } } };
   const outputSchema = { type: "object", anyOf: [successSchema, failureSchema] };
@@ -326,11 +396,22 @@ export function validateAgentCall(name: string, args: unknown): asserts args is 
   }
   if (input.fields !== undefined && input.includePayload === true) throw new Error("INVALID_ARGUMENT: choose fields or includePayload:true, not both.");
   if (["query_command_state", "query_command_keys", "query_command_rows"].includes(name) && input.cursor === undefined) {
-    for (const key of ["scopeId", "pageEpoch", "projection", "item"]) if (input[key] === undefined) throw new Error(`INVALID_ARGUMENT: ${key} is required for an exact COMMAND read.`);
-    const item = input.item as { name: string | null; position: number | null };
-    if (item.name === null && item.position === null) throw new Error("INVALID_ARGUMENT: provide an exact item name or position.");
+    if (!input.pageEpoch || !input.projection) throw new Error("INVALID_ARGUMENT: pageEpoch and projection are required for an exact COMMAND read.");
+    if (name === "query_command_rows" && input.within === "page") {
+      if (input.scopeId !== undefined || input.item !== undefined || input.subscription !== undefined || input.itemPosition !== undefined) {
+        throw new Error("INVALID_ARGUMENT: within:page cannot be combined with an exact COMMAND target.");
+      }
+      if (!input.keyContains && !input.fieldPredicates) throw new Error("INVALID_ARGUMENT: within:page requires keyContains or fieldPredicates.");
+    } else if (input.subscription !== undefined || input.itemPosition !== undefined) {
+      if (!input.subscription || !input.itemPosition || input.scopeId !== undefined || input.item !== undefined) {
+        throw new Error("INVALID_ARGUMENT: Supply subscription and itemPosition together, without scopeId or item.");
+      }
+    } else {
+      const item = input.item as { name: string | null; position: number | null } | undefined;
+      if (!input.scopeId || !item || (item.name === null && item.position === null)) throw new Error("INVALID_ARGUMENT: provide a scopeId and exact item name or position.");
+    }
   }
-  if (name === "query_command_rows" && input.cursor && Object.keys(input).some(key => !["panelSessionId", "cursor"].includes(key))) throw new Error("QUERY_OPTIONS_CHANGED: Continue a COMMAND row read with only its cursor.");
+  if (name === "query_command_rows") validateQueryCrossFields(input);
   if (name === "query_command_keys" && new Set(input.keys as string[]).size !== (input.keys as string[]).length) throw new Error("INVALID_ARGUMENT: COMMAND keys must be unique.");
   if (Array.isArray(input.fields) && new Set(input.fields).size !== input.fields.length) throw new Error("INVALID_ARGUMENT: fields must contain unique exact field names.");
   if (input.where && ((input.filter as { criteria?: unknown[] } | undefined)?.criteria?.length ?? 0) > 0) throw new Error("INVALID_ARGUMENT: choose where or filter.criteria, not both.");
@@ -346,6 +427,14 @@ export function validateAgentCall(name: string, args: unknown): asserts args is 
   }
   if (name === "validate_agent_candidate" && (Object.prototype.hasOwnProperty.call(args as object, "draft") === Object.prototype.hasOwnProperty.call(args as object, "members"))) throw new Error("arguments: provide exactly one of draft or members.");
   if (name === "prepare_scenario" && (Object.prototype.hasOwnProperty.call(args as object, "steps") === Object.prototype.hasOwnProperty.call(args as object, "members"))) throw new Error("arguments: provide exactly one of members or legacy steps.");
+  if (name === "query_command_state" && (input.snapshot || input.compareTo) && (!input.fields || (input.snapshot && input.compareTo))) {
+    throw new Error("INVALID_ARGUMENT: Select fields and choose either snapshot:true or compareTo with the prior snapshotId.");
+  }
+  if (name === "prepare_local_injection" && (input.patch !== undefined || input.key !== undefined || input.ifMatches !== undefined || input.ifRow !== undefined)) {
+    if (!input.scopeId || !input.key || !input.patch || input.evidence !== undefined || input.document !== undefined || !Object.keys(input.patch).length) {
+      throw new Error("INVALID_ARGUMENT: A row patch requires a live item scopeId, exact key and nonempty patch. Omit evidence and document.");
+    }
+  }
   if (name === "prepare_server_injection" && typeof input.message === "string" && new TextEncoder().encode(input.message).byteLength > 64 * 1024) throw new Error("DOCUMENT_BUDGET_EXCEEDED: A Client Message body may contain at most 64 KiB.");
   for (const candidate of collectDocumentInputs(name, input)) {
     if (typeof candidate === "string" && new TextEncoder().encode(candidate).byteLength > 64 * 1024) throw new Error("DOCUMENT_BUDGET_EXCEEDED: A document may contain at most 64 KiB.");
@@ -356,7 +445,7 @@ export function validateAgentCall(name: string, args: unknown): asserts args is 
   if (new TextEncoder().encode(JSON.stringify(args)).byteLength > AGENT_MAX_BYTES) throw new Error("Request exceeds the 512 KiB limit.");
 }
 function collectDocumentInputs(name: string, input: AgentArguments): unknown[] {
-  if (name === "prepare_local_injection" || name === "update_agent_document") return [input.document];
+  if (name === "prepare_local_injection" || name === "update_agent_document") return [input.document, input.patch, input.ifMatches];
   if (name === "validate_agent_candidate" && input.draft) return [(input.draft as AgentArguments).document];
   if (name === "generate_agent_candidates" && input.base) return [(input.base as AgentArguments).document];
   if (name === "prepare_scenario" || name === "validate_agent_candidate") {

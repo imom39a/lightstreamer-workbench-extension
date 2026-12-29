@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, 
 import { homedir, platform } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
-type Browser = "chrome" | "edge" | "firefox";
+export type Browser = "chrome" | "edge" | "firefox";
 const chromeId = "kfpgbhfphbhkebglopimjhfnnmbifocf";
 const firefoxId = "lightstreamer-workbench@imom39a";
 
@@ -81,14 +81,18 @@ function launcher(browser: Browser, cli: string): string {
 
 // Use the registry API rather than parsing localized reg.exe output. Paths
 // travel as data, never as PowerShell source. Preserve sibling values/subkeys.
-function windowsRegistration(browser: Browser, command: "setup" | "uninstall", manifest: string): void {
+function windowsRegistration(browser: Browser, command: "setup" | "uninstall" | "doctor", manifest: string) {
   const vendor = { chrome: "Google\\Chrome", edge: "Microsoft\\Edge", firefox: "Mozilla" }[browser];
   const systemRoot = process.env.SystemRoot;
   if (!systemRoot || !isAbsolute(systemRoot)) throw new Error("Cannot locate Windows PowerShell.");
   const script = `
     $ErrorActionPreference = 'Stop'
     $root = [Microsoft.Win32.Registry]::CurrentUser
-    $name = $env:LSEW_NATIVE_KEY
+    $name = $env:LSEW_NATIVE_KEY` + (command === "doctor" ? `
+    $key = $root.OpenSubKey($name, $false)
+    if (!$key -or !($key.GetValueNames() -contains '')) { 'missing' }
+    elseif ($key.GetValueKind('') -eq 'String' -and $key.GetValue('') -ceq $env:LSEW_NATIVE_PATH) { 'verified' }
+    else { 'changed' }` : `
     $key = $root.OpenSubKey($name, $true)
     if ($key -and ($key.GetValueNames() -contains '')) {
       if ($key.GetValueKind('') -ne 'String' -or $key.GetValue('') -cne $env:LSEW_NATIVE_PATH) {
@@ -98,10 +102,11 @@ function windowsRegistration(browser: Browser, command: "setup" | "uninstall", m
     } elseif ($env:LSEW_NATIVE_ACTION -eq 'setup') {
       if (!$key) { $key = $root.CreateSubKey($name) }
       $key.SetValue('', $env:LSEW_NATIVE_PATH, [Microsoft.Win32.RegistryValueKind]::String)
-    }`;
-  execFileSync(join(systemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    }`);
+  return execFileSync(join(systemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-Command", script], {
       windowsHide: true,
+      ...(command === "doctor" ? { timeout: 5000, stdio: "pipe" as const } : {}),
       env: {
         ...process.env,
         LSEW_NATIVE_KEY: `Software\\${vendor}\\NativeMessagingHosts\\${hostName(browser)}`,
@@ -153,6 +158,54 @@ function parseReceipt(data: Buffer, browser: Browser): Receipt {
   }
   trustedId(browser, receipt.extensionId);
   return receipt;
+}
+
+function nativeManifest(browser: Browser, id: string, executable: string) {
+  return json({
+    name: hostName(browser), description: "Lightstreamer Workbench", type: "stdio", path: executable,
+    ...(browser === "firefox" ? { allowed_extensions: [id] } : { allowed_origins: [`chrome-extension://${id}/`] })
+  });
+}
+
+/** Inspect the same files used by setup. Never execute the installed program. */
+export function inspectInstallation(browser: Browser, cliPath: string) {
+  const dir = installDir(browser);
+  const checks = {
+    installation: "unverified", registration: "not-checked",
+    extensionId: null as string | null, matchesBuild: null as boolean | null
+  };
+  try {
+    checkDirectory(dir, false, true);
+    const receipt = readOwned(join(dir, "install.json"));
+    if (!receipt) return { ...checks, installation: "missing" };
+    const { extensionId, hashes } = parseReceipt(receipt, browser);
+    checks.extensionId = extensionId;
+    const cli = join(dir, "cli.mjs");
+    const executable = join(dir, platform() === "win32" ? "native-host.bat" : "native-host");
+    const installed = readOwned(cli);
+    const script = readOwned(executable);
+    if (!installed || !script) return { ...checks, installation: "incomplete" };
+    if (digest(installed) !== hashes[0] || digest(script) !== hashes[1]) return { ...checks, installation: "changed" };
+    checks.matchesBuild = installed.equals(readFileSync(cliPath));
+    if (!script.equals(Buffer.from(launcher(browser, cli)))) return { ...checks, installation: "different-launcher" };
+    if (platform() !== "win32" && !(lstatSync(executable).mode & 0o100)) return { ...checks, installation: "not-executable" };
+    checks.installation = "verified";
+    checks.registration = "unverified";
+    const manifest = manifestPath(browser);
+    checkDirectory(dirname(manifest), false, false);
+    const contents = readOwned(manifest);
+    if (!contents) return { ...checks, registration: "missing" };
+    if (digest(contents) !== hashes[2] || !contents.equals(nativeManifest(browser, extensionId, executable))) {
+      return { ...checks, registration: "changed" };
+    }
+    if (platform() === "win32") {
+      const registration = windowsRegistration(browser, "doctor", manifest).toString().trim();
+      if (registration === "missing" || registration === "changed") return { ...checks, registration };
+      if (registration !== "verified") return checks;
+    }
+    checks.registration = "verified";
+  } catch { /* Report the failing stage without disclosing paths or registry output. */ }
+  return checks;
 }
 
 export function verifyNativeCaller(browser: string, argv: string[]): void {
@@ -222,10 +275,7 @@ export async function setup(
   }
 
   if (!isAbsolute(cliPath)) throw new Error("Setup requires an absolute bundled CLI path.");
-  const files = [readFileSync(cliPath), Buffer.from(launcher(browser, cli)), json({
-    name: host, description: "Lightstreamer Workbench", type: "stdio", path: executable,
-    ...(browser === "firefox" ? { allowed_extensions: [id] } : { allowed_origins: [`chrome-extension://${id}/`] })
-  })];
+  const files = [readFileSync(cliPath), Buffer.from(launcher(browser, cli)), nativeManifest(browser, id!, executable)];
   files.push(json({ name: host, browser, extensionId: id, hashes: files.map(digest) }));
   checkDirectory(dir, true, true);
   checkDirectory(dirname(manifest), true, false);

@@ -1,4 +1,7 @@
-import type { AgentPermission, AgentToolArguments, AgentToolName } from "../../../agent/protocol";
+import type { RowBaseline } from "./row-patch";
+import type { CommandSnapshot } from "./command-comparison";
+import type { ResolvedAgentToolArguments } from "../../../agent/tool-arguments";
+import type { AgentPermission, AgentToolName } from "../../../agent/protocol";
 import type { BoundedMap } from "../../../core/bounded-map";
 import type { EvidenceIdentity, EvidenceReadPoint, EvidenceSnapshot } from "../../../core/evidence-filter-contract";
 import type { ScopeSearchIndex } from "../../../core/scope-search";
@@ -14,7 +17,7 @@ export type EvidenceSearch = { at: EvidenceReadPoint; after: EvidenceIdentity; b
 export type SummaryCursor = { query: AgentQueryInput; facet: string; cursor: string; limit: number; maxBytes: number; at: EvidenceReadPoint; pageEpoch: string | null };
 export type ScopeSearch = { index: ScopeSearchIndex; snapshot: Omit<AgentScopeSearchSnapshot, "nodes">; text: string; size: number; maxBytes: number; kind?: string; parentScopeId?: string; expiresAt: number };
 export type ScopeCursor = { searchId: string; offset: number };
-export type CommandRowCursor = { input: AgentCommandRowsInput; pageEpoch: string; maxBytes: number };
+export type CommandRowCursor = { input: AgentCommandRowsInput; pageEpoch: string; intervalId: string; gapCount: number; maxBytes: number };
 
 export type LocalOperationReceipt =
   | Readonly<{ state: "pending"; requestId: string }>
@@ -22,12 +25,12 @@ export type LocalOperationReceipt =
   | Readonly<{ state: "not-run"; validation: ReturnType<typeof safeDraft> }>;
 export type ControlOperationReceipt = Readonly<{ requestId: string; accepted: true }>;
 export type OperationEntry =
-  | { signature: string; kind: "local"; draftId: string; value: LocalOperationReceipt }
+  | { signature: string; kind: "local"; draftId: string; baseline?: RowBaseline; value: LocalOperationReceipt }
   | { signature: string; kind: "scenario"; value: ControlOperationReceipt };
-export type DocumentRequestEntry = { signature: string; promise: Promise<unknown>; token?: string; fingerprint?: string };
+export type DocumentRequestEntry = { tool: string; signature: string; promise: Promise<unknown>; token?: string; fingerprint?: string };
 /** Outcomes are stored credential-safe (or as a constructed Unknown/stale receipt), so they are opaque here. */
 export type ServerRequestEntry = { signature: string; token: string; state: "prepared" | "approved" | "pending" | "complete" | "aborted"; outcome?: unknown; promise?: Promise<unknown> };
-export type PreparedDocument = { token: string; fingerprint: string; kind: "local" | "scenario"; consumed: boolean };
+export type PreparedDocument = { baseline?: RowBaseline; token: string; fingerprint: string; kind: "local" | "scenario"; consumed: boolean };
 export type ServerPrepared = { requestId: string; token: string; signature: string; consumed: boolean };
 export type ScenarioProgress = { runId: string; signature: string; revision: number };
 export type ScopeIndexCache = { pageEpoch: string | null; structureRevision: number; nodes: AgentScopeSearchSnapshot["nodes"]; index: ScopeSearchIndex };
@@ -42,6 +45,7 @@ export type AgentServiceState = {
   readonly scopeSearches: BoundedMap<string, ScopeSearch>;
   readonly scopeCursors: BoundedMap<string, ScopeCursor>;
   readonly commandRowCursors: BoundedMap<string, CommandRowCursor>;
+  readonly commandSnapshots: BoundedMap<string, CommandSnapshot>;
   readonly requests: Map<string, OperationEntry>;
   readonly documentRequests: Map<string, DocumentRequestEntry>;
   readonly serverRequests: Map<string, ServerRequestEntry>;
@@ -81,7 +85,7 @@ export type AgentServiceContext = Readonly<{
   refreshOperations(): void;
 }>;
 
-export type AgentToolHandler<N extends AgentToolName> = (args: AgentToolArguments<N>, signal: AbortSignal | undefined) => unknown;
+export type AgentToolHandler<N extends AgentToolName> = (args: ResolvedAgentToolArguments<N>, signal: AbortSignal | undefined) => unknown;
 export type AgentToolHandlers = { [N in AgentToolName]?: AgentToolHandler<N> };
 
 export function assertNotCancelled(signal?: AbortSignal): void {

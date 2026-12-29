@@ -98,7 +98,7 @@ import { createInMemoryEventHistory } from ${source("src/core/event-history-auth
 import { WorkbenchPanel } from ${source("src/extension/panel/react/workbench-panel.tsx")};
 import { createWorkbenchRuntime } from ${source("src/extension/panel/workbench-runtime.ts")};
 import { getWorkbenchScenario } from ${source("tests/support/workbench-scenarios.ts")};
-import { agentConnectionFixture } from ${source("tests/support/agent-connection-fixture.ts")};
+import { agentStatusFixture } from ${source("tests/support/agent-connection-fixture.ts")};
 
 const scene = new URLSearchParams(window.location.search).get("scene") ?? "workspace-context";
 const scenarioId = {
@@ -146,7 +146,7 @@ for (const message of scenario.captureMessages ?? []) {
   runtime.dispatch({ type: "ingest-capture-message", message });
 }
 const reactRoot = createRoot(root);
-reactRoot.render(createElement(WorkbenchPanel, { runtime, agentConnection: scene === "agent-access" ? agentConnectionFixture() : undefined }));
+reactRoot.render(createElement(WorkbenchPanel, { runtime, agentStatus: scene === "agent-access" ? agentStatusFixture("active") : undefined }));
 
 await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
 if (scenario.selectedScope) {
@@ -197,18 +197,10 @@ if (scene === "workspace-context") {
   await waitForEvidenceStream();
 }
 if (scene === "agent-access") {
-  const agentControl = document.querySelector(".workbench-react__agent-access");
-  if (!(agentControl instanceof HTMLButtonElement) || agentControl.textContent?.trim() !== "Agent access Off") {
-    throw new Error("Store-listing Agent access must start off.");
+  const status = document.querySelector(".workbench-react__agent-status");
+  if (status?.textContent?.trim() !== "Agent session active" || status.tagName === "BUTTON") {
+    throw new Error("Store-listing Agent status must show an active session without a setup control.");
   }
-  agentControl.click();
-  await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
-  const details = document.querySelector("#workbench-agent-access");
-  if (!(details instanceof HTMLDetailsElement) || !details.open ||
-      details.querySelector("button")?.textContent?.trim() !== "Use browser agent") {
-    throw new Error("Store-listing Agent access did not show the browser opt-in.");
-  }
-  await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
 }
 document.documentElement.dataset.sceneReady = "true";
 async function waitForEvidenceStream() {

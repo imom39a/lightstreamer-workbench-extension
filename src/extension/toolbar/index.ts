@@ -10,6 +10,7 @@ const status = element("status");
 const review = element("review");
 const sites = element("sites");
 const actions = element("actions");
+const historyAccess = element("history-access");
 const summary = sites.querySelector("summary")!;
 let tabId: number;
 let displayed: SiteControlsStatus | undefined;
@@ -19,23 +20,38 @@ let revision = 0;
 let refresh: number | undefined;
 let actionError = "";
 
-function confirmRemoval(trigger: HTMLButtonElement, command: Command) {
+function confirmAction(trigger: HTMLButtonElement, command: Command) {
+  if (!trigger.isConnected) return;
   confirmation?.remove();
   const fragment = clone("confirmation-template");
-  confirmation = fragment.querySelector<HTMLElement>(".confirmation")!;
-  if (sites.contains(trigger)) trigger.after(confirmation);
-  else element("actions").after(confirmation);
+  const prompt = fragment.querySelector<HTMLElement>(".confirmation")!;
+  confirmation = prompt;
+  if (sites.contains(trigger) || historyAccess.contains(trigger)) trigger.after(prompt);
+  else actions.after(prompt);
   const stop = command.action === "stop";
-  element("consequence").textContent = stop
-    ? "Stop this tab’s session and clear its temporary Evidence? Website access will stay allowed."
+  const share = command.action === "share-history";
+  element("consequence").textContent = share
+    ? "Share this DevTools panel’s retained and incoming Evidence, including earlier pages and websites? " +
+      "Agents and local programs using the Node companion under your account get read-only access. Requested data may reach the model provider. " +
+      "Sharing ends when you stop sharing, close the panel, navigate this tab or end the website session."
+    : stop ? "Stop this tab’s session and clear its temporary Evidence? Website access will stay allowed."
     : `Revoke access for ${command.origin}? This ends all agent sessions on this website and clears their temporary Evidence.`;
-  button("confirm").textContent = stop ? "Confirm stop" : "Confirm revocation";
-  button("confirm").onclick = () => void request(command);
-  button("cancel").onclick = () => {
-    confirmation?.remove();
+  const confirm = button("confirm");
+  confirm.textContent = share ? "Share history" : stop ? "Confirm stop" : "Confirm revocation";
+  confirm.onclick = event => {
+    if (visibleClick(event, confirm)) void request(command);
+  };
+  const cancel = button("cancel");
+  cancel.onclick = () => {
+    prompt.remove();
     trigger.focus();
   };
-  button("cancel").focus();
+  prompt.onkeydown = event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancel.click();
+  };
+  cancel.focus();
 }
 
 function visibleClick(event: MouseEvent, control: HTMLButtonElement) {
@@ -56,10 +72,39 @@ function showAccess({ origin, authorized, sessionId }: SiteControlsStatus) {
     allow.onclick = event => {
       if (visibleClick(event, allow)) void request({ action: "allow", origin });
     };
-    button("revoke").onclick = () => confirmRemoval(button("revoke"), { action: "revoke", origin });
-    button("stop").onclick = () => confirmRemoval(button("stop"), { action: "stop", origin, panelSessionId: sessionId });
+    button("revoke").onclick = () => confirmAction(button("revoke"), { action: "revoke", origin });
+    button("stop").onclick = () => confirmAction(button("stop"), { action: "stop", origin, panelSessionId: sessionId });
   }
   if (restore) status.focus();
+}
+
+function showHistory({ origin, authorized, sessionId, history }: SiteControlsStatus) {
+  const restore = historyAccess.contains(document.activeElement);
+  // The confirmation lives inside this row. Replacing the panel also
+  // discards its pending confirmation and any in-progress activation.
+  historyAccess.replaceChildren();
+  historyAccess.hidden = true;
+  if (origin && authorized && sessionId && history?.token && typeof history.token === "string" && typeof history.shared === "boolean") {
+    const target = { origin, panelSessionId: sessionId, historyToken: history.token };
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    if (history.shared) {
+      const label = document.createElement("span");
+      label.textContent = "Panel history shared (read-only)";
+      label.tabIndex = -1;
+      historyAccess.append(label);
+      trigger.textContent = "Stop sharing";
+      trigger.onclick = event => {
+        if (visibleClick(event, trigger)) void request({ action: "unshare-history", ...target });
+      };
+    } else {
+      trigger.textContent = "Share panel history…";
+      trigger.onclick = () => confirmAction(trigger, { action: "share-history", ...target });
+    }
+    historyAccess.append(trigger);
+    historyAccess.hidden = false;
+  }
+  if (restore) (historyAccess.querySelector("span") ?? status).focus();
 }
 
 function showSites({ sites: origins, origin }: SiteControlsStatus) {
@@ -82,7 +127,7 @@ function showSites({ sites: origins, origin }: SiteControlsStatus) {
       revoke.type = "button";
       revoke.textContent = "Revoke access";
       revoke.setAttribute("aria-label", `Revoke access for ${site}`);
-      revoke.onclick = () => confirmRemoval(revoke, { action: "revoke", origin: site });
+      revoke.onclick = () => confirmAction(revoke, { action: "revoke", origin: site });
       row.append(revoke);
     }
     list.append(row);
@@ -138,6 +183,9 @@ function render(next: SiteControlsStatus) {
     if (restore) target.focus();
   }
   if (change) showAccess(next);
+  if (change || next.history?.token !== displayed?.history?.token || next.history?.shared !== displayed?.history?.shared) {
+    showHistory(next);
+  }
   const reviewChanged = change || draft?.requestId !== displayed?.review?.requestId ||
     draft?.fingerprint !== displayed?.review?.fingerprint || draft?.approved !== displayed?.review?.approved;
   if (reviewChanged) {

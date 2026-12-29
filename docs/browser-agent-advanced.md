@@ -5,13 +5,13 @@ browser and you want to use that connection. For Kiro and other local MCP
 clients, follow the [Node companion guide](browser-agent.md). The companion
 does not need any of the privileges described here.
 
-In Workbench 2.2.0, website grants also apply to the Node companion
+In Workbench 2.2.0 and 2.3.0, website grants also apply to the Node companion
 when installed. Local programs running as your user can use it.
 A browser debugger can act outside Workbench. Revoking a website grant
 does not remove those independent privileges. Only a person can
 [allow a website](browser-agent.md#allow-a-website-once) or approve a
-Client Message. An agent that shares an [existing panel](#optional-direct-access-inside-devtools)
-uses that panel's separate history and access controls.
+Client Message. In Workbench 2.3.0, only the user can
+[share panel history](browser-agent.md#share-panel-history) from the toolbar.
 
 ## Connect through the Chrome application tab
 
@@ -126,74 +126,35 @@ starting. Substitute the exact result for the example target below.
 ```
 
 Check `inspectedPage`, `pageEpoch` and `capabilities` before acting. Repeated
-starts on the same document return the same session. `list_sessions` and
-`list_panel_sessions` here report running website sessions only. The
-Chrome tab sees its own document. The background sees all allowed tabs
-in this profile. Pass `{ panelSessionId }` to `stop_session` when the session
-you started is no longer needed. Never replay operations from an old session after a disconnect. Use the
+starts on the same document return the same session. Check `list_sessions`
+before starting. Pass `{ panelSessionId }` to `stop_session` only for a
+website session you started. Leave an existing session running. Never
+replay operations from an old session after a disconnect. Use the
 application tab separately to check effects.
 
-## Optional direct access inside DevTools
+## Read shared panel history
 
-For an existing human investigation, an agent can use the inspected
-panel's history through a different connection. The debugger must be
-able to select that extension frame.
+Workbench 2.2.0 lists only website sessions through the companion and
+the extension background. With Workbench 2.3.0, use the extension
+background or companion 0.3.0 and ask the user to
+[share the panel from the toolbar](browser-agent.md#share-panel-history).
+Do not target a DevTools panel frame. Its header only shows status.
 
-1. In Chrome or desktop Firefox, open your application's DevTools and select
-   **Lightstreamer Workbench**.
-2. Choose **Agent access → Use browser agent**. Access starts off in each
-   new panel. **On** means the tools are available in this frame.
-3. Ask the agent to call `list_panel_sessions` in this panel. Verify the
-   inspected tab and URL with `get_status`. Keep the panel visible for
-   Scenarios. Review any agent-prepared Client Message in this panel.
-4. Choose **Turn agent access off** to remove the API, revoke pending panel
-   approvals and pause agent Scenarios. Closing the panel ends its session.
-   Neither action revokes a website grant.
+- The Chrome tab route is limited to the calling document's website session.
+- The extension background and Node companion can list sessions across
+  allowed tabs in this profile. `list_sessions` lists website sessions only.
+  `list_panel_sessions` includes both website sessions (`permission: "local"`)
+  and explicitly shared panel histories (`permission: "read"`).
+- Match the tab ID, origin and permission. Verify the read ID with
+  `get_status` before using it. Each share gets a new `panelSessionId`.
+  Never use the read ID for Injection or `stop_session`. If sharing ends,
+  discard that ID. Do not substitute the website session's separate history.
 
-### Target the correct frame
-
-Use the browser debugging connection the agent already controls. Workbench
-opens no debugging port.
-
-- **Chrome** — For a Chrome DevTools Protocol connection, find the `iframe`
-  target whose URL is exactly
-  `chrome-extension://<trusted-workbench-id>/extension/panel/index.html`.
-  Use the browser's target list or the authorized local debugging endpoint's
-  `/json/list`. Attach to that target with its `webSocketDebuggerUrl` or the
-  client's equivalent. Run the check below with `Runtime.evaluate` using
-  `awaitPromise: true` and `returnByValue: true`.
-- **Firefox** — Use a debugger with access to extension views. Select the
-  Workbench `devtools_panel` view at
-  `moz-extension://<workbench-profile-uuid>/extension/panel/index.html`.
-  The UUID belongs to the current profile. Workbench's permanent extension ID
-  is `lightstreamer-workbench@imom39a`. The
-  [Firefox test procedure](firefox-testing.md) uses Marionette in an isolated
-  test profile.
-
-Verify the extension identity. A page title alone cannot establish it. If more
-than one panel is open, check each candidate's status against the intended
-browser and inspected tab before using its tools.
-
-### Read-only check
-
-Evaluate this expression in the **Workbench panel frame**.
-
-```js
-(async () => {
-  const tools = globalThis.lightstreamerWorkbench
-  if (!tools) throw new Error("Select Use browser agent in this panel.")
-  const sessions = await tools.callTool("list_panel_sessions")
-  if (sessions.isError) throw new Error(sessions.structuredContent.error.message)
-  const [{ panelSessionId }] = sessions.structuredContent.items
-  const status = await tools.callTool("get_status", { panelSessionId })
-  if (status.isError) throw new Error(status.structuredContent.error.message)
-  return status.structuredContent
-})()
-```
+## Tool calls
 
 Use `await globalThis.lightstreamerWorkbench.listTools()` for tool schemas.
 Check `get_status.capabilities` before use. Each `callTool` takes a name and
-JSON arguments. Panel and background calls also accept an optional
+JSON arguments. Background calls also accept an optional
 `AbortSignal`. Replies include `content` and `structuredContent`. On failure
 check `isError` and `structuredContent.error`. See the [read contract](agent-reads.md)
 for bounded queries. If a debugger runs one command at a time, start
@@ -201,5 +162,5 @@ concurrent operations in the same evaluation before awaiting either
 promise. Waiting for Evidence in one command can block a later command
 that would produce it.
 
-Panel and background tools also expose `instructions`, `readContract` and
+The background also exposes `instructions`, `readContract` and
 `investigationPrompt(question)`.

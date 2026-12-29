@@ -3,6 +3,7 @@ import { createCommandStateProjections } from "../src/core/command-state";
 import { createInMemoryEventHistory } from "../src/core/event-history-authoritative";
 import type { LightstreamerEventEnvelope } from "../src/core/event-envelope";
 import { readAgentCommandState, type AgentCommandStateContext, type AgentCommandStateInput } from "../src/extension/panel/agent-command-state";
+import { readAgentCommandRows, type AgentCommandRowsContext } from "../src/extension/panel/agent-command-rows";
 import type { TopologySelectionTarget } from "../src/extension/panel/topology-view-model";
 
 const input: AgentCommandStateInput = { scopeId: "scope", pageEpoch: "page", projection: "observed-server", item: { name: "orders", position: 1 }, key: " row" };
@@ -39,7 +40,7 @@ describe("exact COMMAND key agent reads", () => {
   });
 
   it("separates Local Effective values and preserves unavailable and ambiguous semantics", () => {
-    const { apply, context } = fixture();
+    const { apply, context, projections } = fixture();
     const boundary = apply("item-update", "UPDATE", " row", { command: "UPDATE", key: " row", value: null, unavailable: null }, true);
     const next = { ...context, projectionBoundary: boundary, history: { ...context.history, retainedRange: { first: context.history.retainedRange!.first, last: boundary } } };
     expect(readAgentCommandState({ ...input, fields: ["value"] }, next)).toMatchObject({ fields: [{ value: "exact", state: "concrete" }] });
@@ -48,6 +49,11 @@ describe("exact COMMAND key agent reads", () => {
     ] });
     const server = apply("item-update", "UPDATE", " row", { key: " row", note: null });
     expect(readAgentCommandState({ ...input, fields: ["note"] }, { ...next, projectionBoundary: server })).toMatchObject({ fields: [{ name: "note", state: "ambiguous-null" }] });
+    const rows = { ...next, projectionBoundary: server, readRows: projections.readRows };
+    expect(readAgentCommandRows({ ...input, fieldPredicates: [{ field: "note", op: "eq", value: null }] }, rows))
+      .toMatchObject({ total: 0, fieldEvaluation: { indeterminateFields: 1 } });
+    expect(readAgentCommandRows({ ...input, fieldPredicates: [{ field: "note", op: "value-state", state: "ambiguous-null" }] }, rows))
+      .toMatchObject({ total: 1, fieldEvaluation: { indeterminateFields: 1 } });
   });
 
   it("does not claim current presence after a later gap, and supports a later clear basis", () => {
@@ -59,6 +65,30 @@ describe("exact COMMAND key agent reads", () => {
     expect(readAgentCommandState(input, { ...gapped, projectionBoundary: clear })).toMatchObject({ presence: { state: "absent", basis: "clear-snapshot", provenance: { eventId: clear.eventId } } });
     const unknown = readAgentCommandState({ ...input, key: "unobserved" }, gapped);
     expect(unknown).toMatchObject({ presence: { state: "absent", basis: "clear-snapshot" } });
+  });
+
+  it("does not match a pre-gap field on a later row until that field is observed again", () => {
+    const { context, projections } = fixture();
+    const gap = { interval: context.history.interval, captureOrdinal: 2, eventId: "gap", candidateBytes: 1, occurredAt: 2,
+      dimension: "PENDING_BYTES" as const, afterEvidence: context.projectionBoundary };
+    const history = { ...context.history, continuity: { state: "GAPPED" as const, gapCount: 1, firstGap: gap, latestGap: gap } };
+    const read = (sequence: number, synthetic: boolean, changed: boolean) => {
+      const projectionBoundary = { intervalId: "interval", sequence, eventId: "event-" + sequence };
+      const fields = { key: input.key, command: "UPDATE", value: "exact", other: sequence };
+      projections.apply({ id: projectionBoundary.eventId, kind: "item-update", timestamp: sequence, direction: "inbound",
+        source: synthetic ? "synthetic" : "server", synthetic, subscription: { id: "subscription", mode: "COMMAND", items: ["orders"] },
+        item: input.item, update: { command: "UPDATE", key: input.key, fields, changedFields: changed ? fields : { other: sequence } }
+      }, projectionBoundary);
+      const current: AgentCommandRowsContext = { ...context, history, projectionBoundary, readRows: projections.readRows };
+      const target = { ...input, fields: ["value"], fieldPredicates: [{ field: "value", op: "eq", value: "exact" }] as const };
+      return (["observed-server", "local-effective"] as const).map(projection =>
+        readAgentCommandRows({ ...target, projection }, current));
+    };
+    const unknown = { total: 0, rows: [], fieldEvaluation: { inconclusiveRows: 1 } };
+    const match = { total: 1, rows: [{ fields: [{ name: "value", certainty: "projected" }] }] };
+    expect(read(2, false, false)).toMatchObject([unknown, unknown]);
+    expect(read(3, true, true)).toMatchObject([unknown, match]);
+    expect(read(4, false, true)).toMatchObject([match, match]);
   });
 
   it("reports omission and field totals, avoids oversized concrete output, and guards exact targets", () => {
