@@ -1,6 +1,6 @@
 ## Workbench 2.3.0 and MCP companion 0.3.0
 
-**December 29, 2026.** Check the version installed in your browser before updating. Store and npm releases can arrive at different times. **Keep Workbench 2.2.0 with [companion 0.2.0]({{site}}docs/agent-access/#workbench-220)** while your store offers 2.2.0.
+**December 29, 2026.** Workbench 2.3.0 was submitted for review to the [Chrome Web Store]({{store}}) and [Mozilla Add-ons for desktop Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). Both stores offered 2.2.0 at submission. Check the version installed in your browser. **Keep Workbench 2.2.0 with [companion 0.2.0]({{site}}docs/agent-access/#workbench-220)** while your store offers 2.2.0.
 
 ### What changed
 

@@ -1,6 +1,6 @@
 # Connect an agent to Lightstreamer Workbench
 
-Use **Workbench 2.3.0** with **Node MCP companion 0.3.0** when both are available. Register the companion once per browser, then connect any local agent that supports MCP over stdio. DevTools and the browser console can stay closed. You need no browser automation, debugging port or second MCP server.
+Check [browser release status](https://imom39a.github.io/lightstreamer-workbench-extension/releases/) and pair **Workbench 2.3.0** with [Node MCP companion 0.3.0](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.3.0). Register the companion once per browser, then connect any local agent that supports MCP over stdio. DevTools and the browser console can stay closed. You need no browser automation, debugging port or second MCP server.
 
 [Install the companion](#install-and-register-the-companion) → choose [Claude Code](#claude-code), [Codex](#codex), [Kiro](#kiro), [Cursor](#cursor), [GitHub Copilot in VS Code](#github-copilot-in-vs-code) or [another client](#other-local-clients) → [allow your website](#allow-a-website-once) → [try a first request](#start-and-inspect).
 
@@ -12,7 +12,7 @@ Use **Workbench 2.3.0** with **Node MCP companion 0.3.0** when both are availabl
 
 **If your store still offers 2.2.0**, use companion 0.2.0 for [website sessions](agent-reads.md#using-npm-020). Replace `0.3.0` with `0.2.0` in the setup, MCP, skill and uninstall commands. Skip `doctor`, panel history sharing and the new COMMAND options. Workbench 2.1.0 cannot use the companion.
 
-**Upgrading?** Once Workbench 2.3.0 and companion 0.3.0 are available to you, stop the older Workbench MCP server in your agent client, including any 0.1.8 installation. Run setup again, replace its entry with the printed configuration and reconnect. Keep other servers. If upgrading from 2.1.0, [allow each website again](#allow-a-website-once).
+**Upgrading?** Once Workbench 2.3.0 is installed, stop the older Workbench MCP server in your agent client, including any 0.1.8 installation. Run setup again, replace its entry with the printed configuration and reconnect. Keep other servers. If upgrading from 2.1.0, [allow each website again](#allow-a-website-once).
 
 ### Chrome
 

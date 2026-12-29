@@ -18,7 +18,7 @@ Capture is observational. Workbench does not create clients or subscribe for the
 
 ## Agent access
 
-Check your installed version first. Use **Workbench 2.3.0 with MCP companion 0.3.0** when both are available. If your store still offers 2.2.0, keep companion 0.2.0 for website sessions until the update arrives.
+Check your installed version first. Pair **Workbench 2.3.0** with [MCP companion 0.3.0 from npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.3.0). See [browser release status](https://imom39a.github.io/lightstreamer-workbench-extension/releases/). If your store still offers 2.2.0, keep companion 0.2.0 for website sessions until the update arrives.
 
 With Node.js 22.12.0 or later, [register the companion](docs/browser-agent.md#install-and-register-the-companion) once per browser. For Chrome Web Store version 2.3.0, run this command.
 

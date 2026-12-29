@@ -33,6 +33,50 @@ automatically. Each agent-prepared Client Message requires approval in the
 toolbar. See the [privacy disclosure](PRIVACY.md) and
 [panel verification](docs/agents/toolbar-panel-history-evidence.md).
 
+### Browser submission record
+
+On December 29, both stores accepted 2.3.0 for public review. Both still
+offered 2.2.0 at submission. Check [release status](https://imom39a.github.io/lightstreamer-workbench-extension/releases/)
+before upgrading. Do not resubmit these packages.
+
+- **Chrome Web Store.** The publisher reported `PENDING_REVIEW` for 2.3.0
+  with automatic release to 100% after approval. The listing, Native
+  Messaging justification and reviewer instructions were updated. The
+  nine data categories and privacy policy URL remain unchanged.
+- **Mozilla Add-ons.** [Version 6950252](https://addons.mozilla.org/en-US/developers/addon/lightstreamer-workbench/versions/6950252)
+  (file `5494251`) showed `Awaiting Review` for desktop Firefox 140+.
+  The Developer Hub confirmed the paired reviewer source, Apache-2.0
+  license and [submitted notes](https://github.com/imom39a/lightstreamer-workbench-extension/blob/63708dad03b251473cadc88bf88de8c5278df27e/store-listing/firefox-submission.json).
+  The public listing describes companion 0.3.0 and panel sharing.
+  Mozilla validation `1bcabd354d614769be359fb35470ded0` reported zero
+  errors and three warnings. Local web-ext 10.7.0 found the desktop-only
+  Android compatibility warning and two generated React DOM `innerHTML`
+  warnings in `extension/panel/index.js`.
+
+[Run 52599059231](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52599059231)
+froze the production packages from
+[`63708da`](https://github.com/imom39a/lightstreamer-workbench-extension/commit/63708dad03b251473cadc88bf88de8c5278df27e).
+The release used macOS 26 Intel runners following Apple Silicon capacity
+timeouts. A stalled Firefox dependency install was retried. The resulting
+`workbench-release-verification-2` receipt confirmed all nine gates.
+Both CI publishers stopped before store operations with `RELEASE_CHROME_CONFIG`
+and `RELEASE_AMO_CONFIG`. The local Chrome publisher and Mozilla Developer
+Hub submitted the verified files.
+
+| Frozen artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Chrome `lightstreamer-workbench-v2.3.0.zip` | 588,473 | `6f9ece224603a88d7b892f4d051116e4aa27cbad568d9f8a67ed343756deb7e3` |
+| Firefox `lightstreamer-workbench-firefox-v2.3.0.zip` | 590,874 | `e0a4bd6d7f9348a75b6831ee3e2d0dd1f4fd7c32f4a1ffed524a3debd1e1e35e` |
+| Firefox reviewer source | 1,037,304 | `1616e1836e896f63ac717225eb4b4b1b4d1191513c2d88512aa2ead461be0e0c` |
+
+Manifest SHA-256 is `e64417ea75a94e0ad2fa89e5ea9c5e267a09594491c7575c2f3c362c9d658f2a`.
+Both browser builds reproduced exactly from the reviewer source. Their ZIPs
+matched the original 2.3.0 candidate byte for byte. Subsequent changes
+covered Linux visual references, Firefox test teardown, runner selection
+and docs. Chrome and Firefox passed the official-client companion workflow
+on macOS with DevTools closed. One earlier Chrome status read returned
+`TARGET_CHANGED` during initialization. A fresh session passed unchanged.
+
 ### Companion 0.3.0 on npm
 
 [Run 52576285365](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52576285365)
