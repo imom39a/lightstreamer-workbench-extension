@@ -48,7 +48,7 @@
     <li>
       <h3>Run setup once with npx</h3>
       <p>Install <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 22.12+</a> on the same computer. Use <code>npx.cmd</code> in Windows PowerShell.</p>
-      <p>For Workbench 2.3.0, run the command below once companion 0.3.0 is on npm. Still on 2.2.0? <a href="{{site}}docs/agent-access/#workbench-220">Use companion 0.2.0</a>.</p>
+      <p>For Workbench 2.3.0, run the command below to set up companion 0.3.0 from npm. Still on 2.2.0? <a href="{{site}}docs/agent-access/#workbench-220">Use companion 0.2.0</a>.</p>
       {{browser-commands}}
       <p>Save the printed settings. Follow the guide for your agent.</p>
       <div class="agents">

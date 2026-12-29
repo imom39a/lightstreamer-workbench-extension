@@ -12,7 +12,7 @@
 
 ### Upgrade together
 
-Once Workbench 2.3.0 is installed and companion 0.3.0 is available on [npm](https://www.npmjs.com/package/lightstreamer-workbench-agent), run setup with Node.js 22.12.0 or later.
+[Companion 0.3.0 is on npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.3.0) and includes the updated [agent skill]({{github}}/tree/main/.agents/skills/lightstreamer-workbench). Once you have Workbench 2.3.0, run setup with Node.js 22.12.0 or later.
 
 {{browser-commands}}
 

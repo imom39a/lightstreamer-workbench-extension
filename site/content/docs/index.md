@@ -13,7 +13,7 @@ Use Claude Code, Codex, Kiro or another local MCP client. DevTools can stay clos
 
 Install [Node.js 22.12.0 or later](https://nodejs.org/en/download). Run the command for your browser **once** in a terminal. In Windows PowerShell, use `npx.cmd`.
 
-Check your installed version. **Workbench 2.3.0** uses companion **0.3.0** once it is available on npm. If the store still offers **2.2.0**, [use companion 0.2.0]({{site}}docs/agent-access/#workbench-220).
+Check your installed version. **Workbench 2.3.0** uses [companion **0.3.0** from npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.3.0). If the store still offers **2.2.0**, [use companion 0.2.0]({{site}}docs/agent-access/#workbench-220).
 
 {{browser-commands}}
 

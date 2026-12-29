@@ -33,6 +33,20 @@ automatically. Each agent-prepared Client Message requires approval in the
 toolbar. See the [privacy disclosure](PRIVACY.md) and
 [panel verification](docs/agents/toolbar-panel-history-evidence.md).
 
+### Companion 0.3.0 on npm
+
+[Run 52576285365](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52576285365)
+published [lightstreamer-workbench-agent@0.3.0](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.3.0)
+as `latest` with [provenance](https://search.sigstore.dev/?logIndex=4632443228)
+from `1706a2b5e4b4d67a8867f17fbedad533bfd542e7`. Registry propagation outlasted
+the initial check. The second attempt verified the existing package without
+another publish. The public tarball matched the reviewed archive with SHA-256
+`068b93c5752fc686c89af6552a3ed7e36bd4bbded4bcfc4a51eca1c15d6566d8`.
+The packaged skill and read guide matched the repository byte for byte.
+Clean-cache `npx` setup in isolated macOS homes verified Chrome and Firefox
+registration. Both the printed configuration and direct `npx` stdio exposed
+39 tools, including the new parameters, and denied access without a grant.
+
 ## Version 2.2.0 with Node companion 0.2.0 — December 28, 2026
 
 **[Firefox 2.2.0 is public](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).**

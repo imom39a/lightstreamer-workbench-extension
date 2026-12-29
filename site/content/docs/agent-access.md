@@ -1,6 +1,6 @@
 Authorize a local agent to inspect Lightstreamer activity. DevTools can stay closed.
 
-Pair **Workbench 2.3.0** with [Node MCP companion 0.3.0](https://www.npmjs.com/package/lightstreamer-workbench-agent) once available. On **2.2.0**, [keep companion 0.2.0](#workbench-220).
+Pair **Workbench 2.3.0** with [Node MCP companion 0.3.0](https://www.npmjs.com/package/lightstreamer-workbench-agent) from npm. On **2.2.0**, [keep companion 0.2.0](#workbench-220).
 
 <h2 id="set-up-once">1. Set up your browser</h2>
 

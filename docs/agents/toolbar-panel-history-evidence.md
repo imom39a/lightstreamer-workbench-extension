@@ -101,3 +101,31 @@ The final focused functional run passed 130 tests across 19 files. It
 included panel mounting, toolbar authorization, revocation, read-only
 access, session routing, COMMAND reads, Draft preparation and execution
 receipts.
+
+## Linux x86-64 reference review on December 29
+
+The [panel check](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52576283015)
+and [release check](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52576280124)
+on `1706a2b` each passed 350 tests and identified the same 57 screenshot
+differences against the ARM64 renders. No behavioral or accessibility
+assertion failed. The affected set comprises 45 matrix, nine key/JSON
+and three filter states. Both architectures use the same Linux filenames.
+
+The [focused update](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52581787400)
+used Ubuntu 24.04 x86-64, the Playwright 1.62.1 Noble container, Node
+22.12.0 and Chrome for Testing 151.0.7922.138. It ran
+`npm run test:ui:update -- --grep "$VISUAL_CASES"` for those 57 titles.
+The workflow records the full expression. Each generated reference
+matched an independent CI capture byte for byte. For 56 states all four
+captures matched. The remaining Activity summary varied by 19 pixels
+in the LOCAL legend. Darwin references and comparison tolerances stay
+unchanged. These Linux references target the release runner architecture.
+
+Independent Material UI review covered the 57 sets of prior, reference,
+current and difference images, including four forced-colors states and
+compact, normal, shallow and wide geometry. The reviewer found no new
+clipping, overlap, duplicate panel control or change to Local Injection
+and Scenario boundaries. Focus remains legible. The compact Scenario
+title outline still touches the outside letters as in the prior view.
+The unchanged keyboard and accessibility checks cover behavior beyond
+the screenshots. Active agent states are covered separately above.
