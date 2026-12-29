@@ -34,9 +34,9 @@ signature checks enabled, Firefox 161.0.1 on macOS installed the signed
 XPI in a disposable offline profile. The 2.2.0 panel displayed Evidence
 on a loopback page with analytics off and no optional analytics consent.
 
-**Chrome 2.2.0 is under review.** The Chrome Web Store accepted the upload
-and the request for automatic public release after approval. The status API
-confirmed `PENDING_REVIEW` for 2.2.0 and `PUBLISHED` for 2.1.0, both at 100%.
+**Chrome 2.2.0 is public.** On December 29 the Chrome Web Store status API
+confirmed `PUBLISHED` for 2.2.0 at 100%. At submission on December 28 the
+store accepted the upload and automatic release request, with 2.1.0 then public.
 The [listing](store-listing/LISTING.md), Native Messaging justification
 and test instructions were saved. All nine data categories stayed selected.
 
@@ -67,13 +67,35 @@ because the companion makes those sites accessible to other processes
 under the same OS account. Stop keeps the grant. Revoking the last website
 disconnects the native host. The 0.1.8 loopback service is incompatible.
 
-The [matching checkout](docs/browser-agent.md#build-and-register-the-companion)
+The [matching checkout](CONTRIBUTING.md#develop-the-node-companion)
 reproduced the bundled companion from a fresh source download. Both frozen
 packages passed Native Messaging checks on macOS and Linux. The Windows
 jobs covered the browser builds, transport and simulated registration.
 Live Windows host registration and Edge still need [manual verification](docs/agents/kiro-edge-verification.md).
 See [companion checks](docs/agents/node-companion-verification.md).
-This browser release did not publish a companion package to npm.
+The December 28 browser submission was separate from npm publication.
+
+### Companion 0.2.0 on npm — December 29, 2026
+
+[Release run 52544737906](https://github.com/imom39a/lightstreamer-workbench-extension/actions/runs/52544737906)
+published [`lightstreamer-workbench-agent@0.2.0`](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.2.0)
+as `latest` with [signed provenance](https://search.sigstore.dev/?logIndex=4629597207)
+from `29a1f0dadb031970faef852443ce424c3a8ac523`. Its bundled CLI matched
+the browser release build. The registry lagged the first verification poll.
+The rerun verified the existing package without another submission.
+The public tarball matched the reviewed archive byte for byte, with SHA-256
+`5d7b052efa4323524856b87a0855f6e06675a65c747d9c016c1cd162874583dc`.
+A clean-cache `npx` install on macOS exposed 39 tools through both the
+printed configuration and `npx` stdio. See [agent setup](docs/browser-agent.md).
+
+For future companion releases, review the version, [build the archive](CONTRIBUTING.md#develop-the-node-companion)
+with Node 24.22.1 and record its SHA-256. Dispatch `agent-companion.yml` on
+`main` with the reviewed full `expected_source` commit and `expected_sha256`.
+Verification is the default. Set `publish` only for an authorized release.
+Only the publishing job uses the `npm` environment and its OIDC trusted
+publisher. It checks the verified artifact digest again before publication.
+If registry visibility lags, confirm the version and digest on npm before
+rerunning the failed job. An existing version is checked without publishing.
 
 ## Version 2.1.0 browser agent release — December 24, 2026
 

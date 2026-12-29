@@ -1,51 +1,49 @@
+To trace a value, select a Subscription in [Scope]({{site}}docs/workspace/#runtime-scope).
+
 ## Select and search
 
 | Control | Purpose |
 | --- | --- |
-| **Scope** | Select the runtime object. |
-| **Filter** | Change which Evidence is visible. |
+| **Scope** | Choose the runtime object. |
+| **Filter** | Narrow events by item, key or other criteria. |
 | **Find** | Move between matches without changing Filter. |
-| **Selection** | Choose the event shown in Context. |
+| **Selection** | Keep an event open in Context. |
 
-These controls are independent. If Filter hides the selected event, use **Reveal** or **Clear selection**.
+If a Filter hides your selection, **Reveal selected Evidence** removes the blocking criteria when possible. **Clear selection** keeps the Filter.
 
 ## Read a row
 
-Each row shows **Op**, the complete **Key / item**, and **Data**. Op stays pinned during horizontal scroll. Keys and data stay on one line.
+**Op** stays pinned as you scroll across **Key / item** and **Data**. Open **Codes** for all operations.
 
-Use **Codes** to read update and lifecycle codes. **LOCAL** marks Local Injected Updates. `R` marks runtime activity. `W` marks Workbench activity. `S` marks a snapshot.
+- `U` marks an Item Update. `S` marks snapshot activity.
+- **LOCAL** identifies a Local Injected Update.
+- `R` marks runtime activity and `W` marks Workbench activity.
 
-**Readable** formats captured JSON strings and labels them **JSON string**. **Raw fields** preserves captured types.
-
-Large row previews have a size limit. Select the event to inspect its full Fields, identity, time, Source, and phase in Context.
+**Readable** formats JSON strings and labels them **JSON string**. Choose **Raw fields** to check captured types. For truncated previews, select the row to inspect its fields, identity, time, source and phase in **Context**.
 
 ## Live and Frozen
 
-**Live** follows new matching Evidence. **Frozen** keeps the visible window and selection. Capture continues in either state.
-
-Use **Oldest**, **Older**, **Newer**, and **Newest** to navigate retained Evidence.
+**Freeze Evidence** holds the current view. Use **Oldest**, **Older**, **Newer** and **Newest** to navigate. **Follow Live** returns to new matches. Capture and rolling retention continue throughout.
 
 ## Retained history
 
-Each Panel Session owns one temporary Event History.
+Each panel or website session has its own temporary Event History. Compare captured, retained and visible counts under **More actions → History and privacy details**.
 
 | Storage | Record limit | Size limit |
 | --- | --- | --- |
 | IndexedDB | 100,000 | 256 MiB |
 | Memory fallback | 25,000 | 128 MiB |
 
-The first limit reached removes the oldest Evidence while Capture continues. Failed or oversized records create explicit Evidence Gaps. Later valid records can still be retained.
+At either limit, Workbench removes the oldest records and keeps capturing. Repeated IndexedDB failures switch the session to memory. Check **Notifications** for the cause. Memory fallback alone leaves Coverage unchanged.
 
-The Committed Evidence Boundary identifies accepted records. Check Coverage, the retained range, and Evidence Gaps before drawing conclusions from missing data.
+Check three things before investigating a missing update.
 
-Repeated IndexedDB failures switch the panel to memory. Check Notifications for the cause. Memory storage does not reduce Coverage by itself.
+- **Coverage** describes what Workbench could observe.
+- The **Retained Range** shows which accepted events remain available through the **Committed Evidence Boundary**.
+- An **Evidence Gap** marks activity Workbench couldn't store. Later events can still appear. Routine removal of old records creates no gap.
 
-**Clear retained Evidence** requires confirmation. Closing the panel attempts erasure. An abnormal stop can leave residual data until the extension runs again. A new Panel Session starts empty.
-
-For storage and recovery details, see [Event History architecture on GitHub](https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/ARCHITECTURE.md#event-history-architecture).
+**Clear retained Evidence…** requires confirmation and clears the whole panel history regardless of Scope or Filter. See [storage and cleanup]({{site}}docs/export-and-privacy/#temporary-storage) or [Event History architecture]({{github}}/blob/main/docs/ARCHITECTURE.md#event-history-architecture).
 
 ## Client Messages
 
-Outbound Client Messages record submission and available listener outcomes. An application's message is **RUNTIME**. A Server Injection is **WORKBENCH**.
-
-A Processed message does not prove a later Server Update or a business result. See [Server Injection]({{site}}docs/server-injection/).
+Find a submission (`M+`) and its listener outcome, if available. **RUNTIME** identifies application sends and **WORKBENCH** identifies Server Injection. [Processed]({{site}}docs/server-injection/#read-the-outcome) confirms handling by Lightstreamer. Verify downstream effects separately.

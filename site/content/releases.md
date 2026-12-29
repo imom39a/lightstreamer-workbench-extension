@@ -1,16 +1,14 @@
 ## Workbench 2.2.0 and MCP companion 0.2.0
 
-**December 28, 2026.** [Firefox 2.2.0](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) is public.
-Google accepted Chrome 2.2.0 for review with automatic publication after approval.
-The [Chrome Web Store]({{store}}) still offered 2.1.0 at submission.
+**December 29, 2026.** Workbench 2.2.0 is available from the [Chrome Web Store]({{store}}) and [Mozilla Add-ons for desktop Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). Firefox was published on December 28.
 
-The [Node companion]({{site}}docs/agent-access/) connects local MCP clients
-to the extension through the new `nativeMessaging` permission. Check that your installed extension is 2.2.0. Build the
-companion from the [matching source ZIP]({{github}}/archive/51812f40793729acc11a452b82d45102733ff58d.zip). Allow previously approved websites again
-from the toolbar. Other programs running as your user can access allowed
-websites through the companion. Revoke the last grant to disconnect it.
-The companion uses website sessions with DevTools closed. A shared
-DevTools panel has separate history.
+The [Node companion]({{site}}docs/agent-access/) is available on [npm](https://www.npmjs.com/package/lightstreamer-workbench-agent/v/0.2.0). Run setup once with Node.js 22.12 or later. Choose your browser.
+
+{{browser-commands}}
+
+[Connect your agent]({{site}}docs/agent-access/#choose-your-agent) and allow previously approved websites again from the toolbar. The new `nativeMessaging` permission lets the browser communicate with the local companion. Other programs running as your user can access allowed websites. Revoke the last grant to disconnect the companion.
+
+Agents can start website sessions with DevTools closed. The DevTools panel has separate history.
 
 ## Extension 2.1.0 — browser agent access
 

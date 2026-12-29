@@ -1,60 +1,60 @@
-## No Lightstreamer activity appears
-
-Confirm the page uses the official Lightstreamer Web Client. Check **Capture** and **Coverage** in the session you are investigating.
-
-- **Website session** — Ask the agent to [verify the tab and session]({{site}}docs/agent-access/#check-the-connection) and check for new activity. A page can display updates that arrived before Capture began. Opening DevTools creates a separate history.
-- **DevTools panel** — Select Page Scope and clear the active Filter. If Coverage is limited, follow the displayed recovery action.
-
-Missing Evidence does not prove that an event did not occur. Reloading ends a website session. Save any work before reloading to capture a missing client from startup.
-
-## Extension context invalidated
-
-After an extension update or reload, an open tab can still contain an old Workbench script.
-
-1. In Chrome, open the Workbench icon on the affected tab. This can restore the connection without reloading the page.
-2. Review the displayed origin. If permission is missing, choose **Allow on this website** only if you trust the site.
-3. Ask the agent to [check the connection]({{site}}docs/agent-access/#check-the-connection) again. Never repeat an Injection after a lost reply.
-
-If the app started before you first installed Workbench, some existing clients may be missing. Save your work before reloading to capture them from startup. Reloading ends the current session.
-
-For a disconnected DevTools panel, reopen DevTools. In Firefox, reload the inspected page to attach a fresh bridge.
-
-For an unpacked build, keep Developer mode enabled in `chrome://extensions`.
-
-Firefox temporary developer installs use `about:debugging#/runtime/this-firefox` and disappear when Firefox exits. For the source companion, load the matching temporary add-on again after a restart.
-
-## Older Evidence is missing
-
-History has rolling limits. At capacity, Workbench removes the oldest Evidence while Capture continues. Export the records you need before they expire.
-
-Check the retained range and Evidence Gaps before drawing conclusions. See [retained history]({{site}}docs/evidence/#retained-history).
-
-## History uses memory
-
-IndexedDB can be unavailable at startup or fail during capture. Workbench uses the smaller memory capacity for the rest of that Panel Session.
-
-Check Notifications for the cause. Restore IndexedDB before opening a new panel. The new panel starts empty. Memory storage does not reduce Coverage by itself.
-
-## Local Injection is unavailable
-
-1. Select a live target Subscription.
-2. Select compatible Item Update Evidence.
-3. Close a protected Draft or Scenario that owns a different target.
-
-Retired objects remain available for inspection but cannot receive Local Injection.
+Start with the symptom you see. If an Injection lost its reply, check the original receipt before doing anything else. Never repeat an Injection with an unknown outcome.
 
 ## An agent cannot find Workbench
 
-- **No Workbench tools** — Check that the [extension and companion]({{site}}docs/agent-access/#set-up-once) match. Verify the printed server entry in your agent settings. In Claude Code, Codex or Kiro CLI, run `/mcp` to check the server.
-- **Node companion unavailable. Check setup and reopen this popup.** — Check the browser, Node path, account and installation ID. Repeat setup for this browser and reopen the toolbar popup. Check with your administrator if policy blocks Native Messaging.
-- **No connected Workbench host** — Open the Workbench icon on your tab. The extension connects to the host only while at least one site is allowed. A list of MCP tools in your agent only confirms that the local server is running.
-- **Empty tab list** — Use one browser profile with website permission. Check the exact origin. Allow previously approved websites again after upgrading to 2.2.0.
-- **Allowed** — Permission is in place. Ask the agent to [start a session]({{site}}docs/agent-access/#check-the-connection). The badge shows **ON** during Capture.
+Check the connection in order. The agent can list MCP tools before the browser connects.
 
-To share a DevTools panel's separate history, use [advanced browser access]({{site}}docs/agent-access/#share-an-existing-panel).
+### Setup fails or the agent has no tools
 
-## The interface differs from this guide
+1. Check that the extension is version **2.2.0** in `chrome://extensions` or Firefox `about:addons`.
+2. Run `node --version` in a terminal. Use Node.js 22.12.0 or later.
+3. Check the [setup command for your browser]({{site}}docs/agent-access/#set-up-once). If npm cannot find companion 0.2.0, run `npm config get registry`. Ask your administrator whether that registry offers the version.
+4. For JSON clients, compare the saved settings with the printed entry. For an `npx` command, check that it runs `mcp` with the same package version and browser you used for setup. Replace obsolete entries.
+5. Reconnect the server. In Claude Code, Codex or Kiro CLI, check `/mcp`.
 
-Check the installed version in `chrome://extensions` or Firefox `about:addons`. Compare it with [Release notes]({{site}}releases/).
+### The popup says Node companion unavailable
 
-If the problem continues, contact [Support]({{site}}support/). Remove private data before sharing a report.
+Run setup under the same user account as your browser and agent. If Node moved, repeat setup and update the saved command. For unpacked Chrome or Edge, verify the installed ID in `chrome://extensions` or `edge://extensions`.
+
+Reopen the Workbench icon on the application tab. Look for **Node companion connected.** If your organization blocks Native Messaging, contact your administrator.
+
+### The agent reports No connected Workbench host
+
+Open the Workbench icon in the intended profile. The browser connects to the host only while at least one website is allowed. If you upgraded to 2.2.0, [allow the website again]({{site}}docs/agent-access/#allow-a-website).
+
+### The agent cannot find my tab
+
+Use a regular window. Check the website's scheme, hostname and port against the saved permission. Keep only one browser profile connected to the companion. Ask the agent to run `list_authorized_tabs` again.
+
+**Allowed** means permission is saved. Ask the agent to [start a session]({{site}}docs/agent-access/#check-the-connection). The badge shows **ON** during the session.
+
+## No Lightstreamer activity appears
+
+Check that the application uses the official Lightstreamer Web Client. Start Capture before the action you want to inspect.
+
+- **DevTools panel** — Select the page in **Scope**. Clear the active **Filter**. Check **Capture** and **Coverage**. For limited Coverage, follow the recovery action in the panel.
+- **Website session** — Ask the agent to check the tab and Coverage with `get_status`. The DevTools panel has separate history.
+
+A page can still display a value from before Capture started. Wait for a new Item Update.
+
+## Extension context invalidated
+
+After an extension update, an open tab may still have the previous script. In Chrome, open the Workbench icon on that tab. This can restore the connection without a reload. Check the website grant and ask the agent to reconnect.
+
+For a disconnected panel, reopen DevTools. In Firefox, you may need to reload the page. Save your work first. Reloading ends a website session. Start a new session on the new document.
+
+## Older Evidence is missing
+
+Check the [retained range and Evidence Gaps]({{site}}docs/evidence/#retained-history). At capacity, Workbench removes the oldest records while Capture continues. Each new session starts empty. [Export needed Evidence]({{site}}docs/export-and-privacy/#export-evidence) before it expires.
+
+## History uses memory
+
+Check **Notifications** for an IndexedDB error. Memory storage has a smaller capacity. Coverage can still be useful. Restore IndexedDB access before starting a new session.
+
+## Local Injection is unavailable
+
+Choose a live Subscription and a compatible Item Update. Check whether an open Draft or Scenario has a different target. Review any pending edits before closing it. Retired Subscriptions remain visible for inspection. Only live targets can receive a [Local Injection]({{site}}docs/local-injection/).
+
+## Still need help?
+
+Compare your installed version with the [release notes]({{site}}releases/). If the problem continues, [send a report without private data]({{site}}support/#report-a-bug).

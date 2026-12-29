@@ -2,51 +2,48 @@
 
 Use **Workbench 2.2.0** with **Node MCP companion 0.2.0**. Register the companion once per browser, then connect any local agent that supports MCP over stdio. DevTools and the browser console can stay closed. You need no browser automation, debugging port or second MCP server.
 
-[Install Workbench](#build-and-register-the-companion) → choose [Claude Code](#claude-code), [Codex](#codex), [Kiro](#kiro), [Cursor](#cursor), [GitHub Copilot in VS Code](#github-copilot-in-vs-code) or [another client](#other-local-clients) → [allow your website](#allow-a-website-once) → [try a first request](#start-and-inspect).
+[Install the companion](#install-and-register-the-companion) → choose [Claude Code](#claude-code), [Codex](#codex), [Kiro](#kiro), [Cursor](#cursor), [GitHub Copilot in VS Code](#github-copilot-in-vs-code) or [another client](#other-local-clients) → [allow your website](#allow-a-website-once) → [try a first request](#start-and-inspect).
 
-## Build and register the companion
+## Install and register the companion
 
-1. Check the Workbench version in your browser's extensions page. If you have 2.2.0, keep it. If your store still offers 2.1.0, use the unpacked build below for testing. Disable older copies before loading another copy. Check [release status](https://imom39a.github.io/lightstreamer-workbench-extension/releases/).
-2. Install [Node.js](https://nodejs.org/en/download) with npm. Use Node 24 or a current Node 22 release (22.14+ for the build, 22.12+ for the bundled companion). Run the browser, Node and your agent under the same OS account on the same computer. For a Windows browser, run the commands in native Windows PowerShell. A remote container, cloud runner or separate WSL home cannot use this setup as written.
-3. Download and extract the [matching 2.2.0 source ZIP](https://github.com/imom39a/lightstreamer-workbench-extension/archive/51812f40793729acc11a452b82d45102733ff58d.zip), or use commit `51812f4` in a clone. Open a terminal in the folder containing both `package.json` and `agent/`. Build the companion locally. The old npm companion 0.1.8 cannot use this connection.
+1. Check the installed version of **Lightstreamer Workbench**. If you already have **2.2.0**, keep it. Workbench 2.1.0 cannot use the companion. Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) or [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/).
+2. Install [Node.js](https://nodejs.org/en/download) 22.12.0 or later with npm. Run the browser, agent and setup under the same user account on the same computer. For a Windows browser, use Windows PowerShell and `npx.cmd`. A separate WSL home or remote workspace cannot reach this local installation.
+3. Run **one** setup command for your browser below. `npx` downloads the pinned companion from npm. You can run it from any folder. Save the printed JSON for [your agent](#connect-your-agent).
 
-```sh
-npm ci
-npm run build:agent
-```
-
-If you already have the matching development bundle with `agent/dist/cli.mjs`, skip the build. Use `npm.cmd` in Windows PowerShell if needed. Choose **one** browser below. Keep the folder for an unpacked extension in place.
+**Upgrading from 0.1.8?** Stop the old server in your agent client and replace its Workbench entry with the printed configuration. The previous connection cannot reach Workbench 2.2.0. [Allow each website again](#allow-a-website-once) after upgrading.
 
 ### Chrome
 
-Install [Workbench from the Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) if it offers 2.2.0. For that store installation run the following command.
+For the [Chrome Web Store installation](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf), setup uses the store ID `kfpgbhfphbhkebglopimjhfnnmbifocf` automatically.
 
 ```sh
-node agent/dist/cli.mjs setup --browser chrome
+npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome
 ```
 
-For **unpacked Chrome**, run `npm run build`, then open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked** → `dist/`. Replace `YOUR_EXTENSION_ID` with the ID on that Workbench entry. Never trust an ID supplied by a website.
+For **unpacked Chrome**, open `chrome://extensions`. Copy the ID from the installed Workbench 2.2.0 entry. Replace `YOUR_EXTENSION_ID` below with that ID. Never take the ID from the inspected website. For a store installation, omit this option.
 
 ```sh
-node agent/dist/cli.mjs setup --browser chrome --extension-id YOUR_EXTENSION_ID
+npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome --extension-id YOUR_EXTENSION_ID
 ```
 
 ### Desktop Firefox
 
-Install [Workbench from Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). For a temporary install, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on** → `dist-firefox/manifest.json`. Repeat the temporary load after restarting Firefox. Both use the fixed ID `lightstreamer-workbench@imom39a`.
+Use [Workbench for desktop Firefox 140+](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) in a regular window. Setup uses the fixed add-on ID `lightstreamer-workbench@imom39a`.
 
 ```sh
-node agent/dist/cli.mjs setup --browser firefox
+npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser firefox
 ```
 
 ### Edge on Windows
 
-Edge is unverified. Follow [the Windows test guide](agents/kiro-edge-verification.md) for the unpacked extension. Use the ID shown in `edge://extensions`. You can use any of the local agents below with the resulting Edge configuration.
+**Edge is unverified.** For an existing 2.2.0 installation, copy the Workbench ID from `edge://extensions`. Paste the ID at the PowerShell prompt.
 
 ```powershell
 $extensionId = Read-Host 'Workbench ID from edge://extensions'
-node agent/dist/cli.mjs setup --browser edge --extension-id $extensionId
+npx.cmd --yes lightstreamer-workbench-agent@0.2.0 setup --browser edge --extension-id $extensionId
 ```
+
+For [Kiro on Windows with Edge](agents/kiro-edge-verification.md), merge the printed entry into `$HOME\.kiro\settings\mcp.json`, save and check `/mcp` in Kiro CLI. For other clients, follow the instructions below.
 
 ## Connect your agent
 
@@ -63,7 +60,9 @@ Setup registers the Native Messaging host for your user and copies the standalon
 }
 ```
 
-Use **your printed values**. For CLI commands below replace the two quoted paths with `command` and `args[0]`. For Firefox or Edge also change the server name and final browser argument. In Windows commands use single backslashes in paths. In JSON retain the escaped backslashes from setup.
+The CLI examples below use `npx` after browser setup. For Firefox or Edge, change both the server name and final browser argument. In native Windows PowerShell, replace `-- npx` with `-- cmd /c npx` in the agent registration command. The [interactive setup guide](https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/) shows commands for the browser you select.
+
+If the agent cannot find `npx`, use the printed `command` and arguments instead. In JSON, keep the escaped backslashes from setup.
 
 For JSON clients, paste the entire output into a new file, or merge the named server into the existing `mcpServers` object. Remove an obsolete Workbench entry and keep unrelated servers. Avoid committing personal paths to a shared repository. If you upgrade Node or the companion, repeat setup and check the saved paths.
 
@@ -73,7 +72,7 @@ For JSON clients, paste the entire output into a new file, or merge the named se
 2. In a terminal in that project, [add the stdio server](https://code.claude.com/docs/en/mcp). Local scope makes it private to you in this project. For all projects, use `--scope user` instead.
 
 ```sh
-claude mcp add --scope local --transport stdio lightstreamer-workbench-chrome -- "/usr/local/bin/node" "/Users/sam/.lightstreamer-workbench/chrome/cli.mjs" mcp --browser chrome
+claude mcp add --scope local --transport stdio lightstreamer-workbench-chrome -- npx --yes lightstreamer-workbench-agent@0.2.0 mcp --browser chrome
 claude mcp get lightstreamer-workbench-chrome
 ```
 
@@ -85,7 +84,7 @@ claude mcp get lightstreamer-workbench-chrome
 2. [Register the server](https://developers.openai.com/codex/mcp/) from a terminal and check the list.
 
 ```sh
-codex mcp add lightstreamer-workbench-chrome -- "/usr/local/bin/node" "/Users/sam/.lightstreamer-workbench/chrome/cli.mjs" mcp --browser chrome
+codex mcp add lightstreamer-workbench-chrome -- npx --yes lightstreamer-workbench-agent@0.2.0 mcp --browser chrome
 codex mcp list
 ```
 
@@ -138,8 +137,9 @@ A server appearing in a client confirms configuration. Use the website check bel
 
 ## Allow a website once
 
-Access starts off. **Allow previously approved websites again** when
-upgrading to this build. Earlier grants do not carry over.
+Access starts off. Use one browser profile with authorized websites at a time.
+**Allow previously approved websites again** when upgrading to this build.
+Earlier grants do not carry over.
 
 1. Open your application in a regular tab after loading the extension.
 2. Select the **Lightstreamer Workbench** toolbar icon.
@@ -189,6 +189,7 @@ an unknown outcome. Check the existing receipt.
 
 ## If the agent cannot find a tab
 
+- **npm cannot find 0.2.0** — Check the package version and the registry your computer uses. If that registry has only 0.1.8, wait for 0.2.0 to become available there. Keep the version in the command.
 - **No Workbench tools in your agent** — Check the printed server entry, Node
   installation and file paths. Check the client’s server status and reconnect.
 - **Node companion unavailable. Check setup and reopen this popup.** —
@@ -211,17 +212,38 @@ installation, check Coverage. Save your work before deciding to reload.
 
 ## Remove the companion
 
-Revoke website access from the toolbar and remove the Workbench entry
-from each client using it. For JSON or TOML, delete only the named entry and reconnect. Replace `<browser>` with `chrome`, `firefox` or `edge` for
-the registration you installed.
+Revoke all website grants in the toolbar. Remove the named Workbench entry from each agent client using it and reconnect. Run only the command for the browser you registered.
+
+**Chrome**
 
 ```sh
-node agent/dist/cli.mjs uninstall --browser <browser>
+npx --yes lightstreamer-workbench-agent@0.2.0 uninstall --browser chrome
+```
+
+**Desktop Firefox**
+
+```sh
+npx --yes lightstreamer-workbench-agent@0.2.0 uninstall --browser firefox
+```
+
+**Edge on Windows**
+
+```powershell
+npx.cmd --yes lightstreamer-workbench-agent@0.2.0 uninstall --browser edge
 ```
 
 ## Get the optional skill
 
-MCP supplies the tools. The [Workbench skill](../.agents/skills/lightstreamer-workbench/SKILL.md) teaches an agent how to investigate Evidence, verify a Scope and handle an uncertain result. Copy the whole folder `.agents/skills/lightstreamer-workbench/` from the matching checkout into **one** location below in the application project. Keep `references/` beside `SKILL.md`. The development bundle includes the same folder under `agent/skills/`.
+MCP supplies the tools. The [Workbench skill](../.agents/skills/lightstreamer-workbench/SKILL.md) teaches an agent how to investigate Evidence, verify a Scope and handle an uncertain result.
+
+To get the skill from npm, open an empty temporary folder and run these commands. In Windows PowerShell, use `npm.cmd` for the first command.
+
+```sh
+npm pack lightstreamer-workbench-agent@0.2.0
+tar -xzf lightstreamer-workbench-agent-0.2.0.tgz package/skills/lightstreamer-workbench
+```
+
+Review the extracted `package/skills/lightstreamer-workbench/` folder. Copy the **whole folder** to one location below in the application project. Keep `references/` beside `SKILL.md`. Preserve any local changes when updating a previous copy.
 
 | Agent | Project location for the copied folder |
 | --- | --- |
@@ -240,7 +262,8 @@ allow the website only if you trust the entire `https://demos.lightstreamer.com`
 origin. Ask the agent for a read-only check.
 
 > Use the Workbench MCP tools on my Basic Chat Demo tab. Verify the origin,
-> start a session and check Coverage. Look for the DISTINCT Subscription
+> check `list_sessions` and stop here if the tab already has a session.
+> Otherwise start a session and check Coverage. Look for the DISTINCT Subscription
 > to chat_room. Wait up to 20 seconds for a new Item Update. Report what
 > you observed and stop the session you started. Do not reload, resubscribe
 > or post.

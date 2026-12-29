@@ -137,16 +137,21 @@ If a Workbench update interrupted an existing Chrome connection, [repair it from
 For Firefox, run `npm run build:firefox`, open `about:debugging#/runtime/this-firefox`,
 select **Load Temporary Add-on**, and choose `dist-firefox/manifest.json`. Open
 the application after installation. Select Workbench in Firefox Developer
-Tools for manual inspection or use the [Node companion](docs/browser-agent.md#build-and-register-the-companion)
+Tools for manual inspection or use the [Node companion](docs/browser-agent.md#install-and-register-the-companion)
 for agent access. Temporary installation ends at browser restart. Normal distribution requires Mozilla signing.
 Run `npm run test:firefox` using the owned-profile procedure in
 [Firefox verification](docs/firefox-testing.md). Chrome and Firefox are built from
 shared source with separate generated manifests and the same extension version.
 
-## Lightstreamer Fixture
+## Develop the Node companion
 
-Run `npm run build:agent` for the standalone Node MCP companion or
-`npm run agent:pack` for the local npm archive. On macOS or Linux,
+For normal agent setup, [install the matching companion from npm](docs/browser-agent.md#install-and-register-the-companion).
+To test local companion changes, use Node 24 or Node 22.14+ in a trusted checkout.
+Run `npm ci` once. Run `npm run build:agent` for the standalone program or
+`npm run agent:pack` for a local archive. The generated CLI is
+`agent/dist/cli.mjs`. Use `node agent/dist/cli.mjs --help` to check its commands.
+
+On macOS or Linux,
 `npm run agent:test:companion` tests Chrome with a temporary home and
 the generated MCP client configuration. Add `-- --official` to exercise
 the running Lightstreamer fixture. For Firefox, build the companion and
@@ -155,6 +160,8 @@ an analytics-disabled Firefox extension, then run
 only inside isolated homes. Windows registration is tested with a mock.
 See [companion verification](docs/agents/node-companion-verification.md) and
 [Kiro on Windows with Edge](docs/agents/kiro-edge-verification.md).
+
+## Lightstreamer Fixture
 
 Run `npm run benchmark:agent` for the local, synthetic browser tool benchmark.
 See [agent reads](docs/agent-reads.md) for bounded queries and Evidence.

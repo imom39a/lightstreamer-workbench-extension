@@ -1,45 +1,80 @@
-<div class="a-home">
-  <div class="a-eyebrow">Documentation / Overview</div>
-  <h1>Lightstreamer Workbench</h1>
-  <p class="a-definition">A developer-tools extension for Chrome and desktop Firefox. Inspect the official Lightstreamer Web Client and test how an application handles updates and messages.</p>
-
-  <section class="a-home-section a-start" aria-labelledby="a-start-title">
-    <div class="a-section-heading"><span class="a-section-number">01</span><h2 id="a-start-title">Start with a live page</h2></div>
-    <div class="a-section-body">
-      <p><a href="{{store}}" target="_blank" rel="noopener noreferrer">Install Workbench from the Chrome Web Store</a> or <a href="https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/" target="_blank" rel="noopener noreferrer">Mozilla Add-ons for Firefox</a>. Check the <a href="{{site}}releases/">release notes</a> for available versions. Open developer tools on the application page and select Workbench. The <a href="{{site}}docs/getting-started/">getting started guide</a> shows how to check Capture and inspect your first Session.</p>
-    </div>
-  </section>
-
-  <section class="a-home-section a-workspace-section" aria-labelledby="a-workspace-title">
-    <div class="a-section-heading"><span class="a-section-number">02</span><h2 id="a-workspace-title">Read the workspace</h2></div>
-    <div class="a-section-body">
-      <p>The workspace has three parts. Select where to look, read what happened, then inspect the selected record.</p>
-      <figure class="a-workspace-figure">
-        <img src="{{site}}assets/app-workspace-context.png" alt="Workbench panel with Runtime Scope on the left, Ordered Evidence in the center, and Context on the right." width="960" height="600">
-        <figcaption><strong>Runtime Scope</strong> selects a client, Session, or Subscription. <strong>Ordered Evidence</strong> lists captured activity. <strong>Context</strong> shows details for the selected record.</figcaption>
-      </figure>
-      <p class="a-related">Read more: <a href="{{site}}docs/workspace/">Workspace</a> · <a href="{{site}}docs/evidence/">Evidence and search</a> · <a href="{{site}}docs/command-state/">COMMAND lifecycles</a></p>
-    </div>
-  </section>
-
-  <section class="a-home-section" aria-labelledby="a-task-title">
-    <div class="a-section-heading"><span class="a-section-number">03</span><h2 id="a-task-title">Choose a task</h2></div>
-    <div class="a-section-body">
-      <div class="a-task-list">
-        <a href="{{site}}docs/developer-guide/"><span>Inspect activity</span><span>Find a Session, Subscription, or Item Update in captured Evidence.</span><span aria-hidden="true">→</span></a>
-        <a href="{{site}}docs/local-injection/"><span>Test an Item Update</span><span>Deliver a Local Injection to the page without a backend change.</span><span aria-hidden="true">→</span></a>
-        <a href="{{site}}docs/server-injection/"><span>Send a Client Message</span><span>Review a Server Injection sent through the client's current Session.</span><span aria-hidden="true">→</span></a>
-      </div>
-    </div>
-  </section>
-
-  <section class="a-home-section" aria-labelledby="a-agent-title">
-    <div class="a-section-heading"><span class="a-section-number">04</span><h2 id="a-agent-title">Connect an agent</h2></div>
-    <div class="a-section-body"><p>Connect Claude Code, Codex, Kiro or another local client with the Node MCP companion. Allow a website from the Workbench icon. Your agent can start Capture with DevTools closed. Requested Evidence may reach your model provider. See the <a href="{{site}}docs/agent-access/">agent setup guide</a>.</p></div>
-  </section>
-
-  <section class="a-home-section a-note-section" aria-labelledby="a-data-title">
-    <div class="a-section-heading"><span class="a-section-number">05</span><h2 id="a-data-title">Data in this session</h2></div>
-    <div class="a-section-body"><p>Workbench keeps temporary Evidence in the browser. An export is a deliberate download. See <a href="{{site}}docs/export-and-privacy/">export and privacy</a> for storage and sharing details.</p></div>
-  </section>
+<div class="intro">
+  <a class="release-link" href="{{site}}releases/"><span>v2.2.0</span> MCP support for Chrome and Firefox <span aria-hidden="true">→</span></a>
+  <h1>Debug Lightstreamer<br>with <em>your AI agent</em></h1>
+  <p>Inspect live updates with Claude Code, Codex or Kiro. Use Workbench in DevTools to trace subscriptions and test changes yourself.</p>
+  <div class="install-links">
+    <a class="store-button" href="{{store}}" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
+    <a class="store-button secondary" href="https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/" target="_blank" rel="noopener noreferrer">Add to Firefox</a>
+    <a class="guide-link" href="{{site}}docs/agent-access/">Set up your agent <span aria-hidden="true">→</span></a>
+  </div>
 </div>
+
+<section class="showcase" aria-label="Explore the Workbench panel" data-tabs="preview">
+  <div data-tab="Inspect activity">
+    <h2 id="inspect">Inspect activity</h2>
+    <figure>
+      <img src="{{site}}assets/app-workspace-context.png" alt="Workbench panel with Runtime Scope on the left, Ordered Evidence in the center and Context on the right." width="960" height="600" fetchpriority="high">
+      <figcaption>Follow an Item Update from a Subscription to its fields. <a href="{{site}}docs/developer-guide/">Inspect activity <span aria-hidden="true">→</span></a></figcaption>
+    </figure>
+  </div>
+  <div data-tab="Local Injection">
+    <h2 id="local-injection">Local Injection</h2>
+    <figure>
+      <img src="{{site}}assets/app-local-injection-editor.png" loading="lazy" alt="Workbench Local Injection editor showing a draft beside the captured update." width="960" height="600">
+      <figcaption>Test how your page handles a changed Item Update without changing the backend. <a href="{{site}}docs/local-injection/">Try Local Injection <span aria-hidden="true">→</span></a></figcaption>
+    </figure>
+  </div>
+  <div data-tab="Server Injection">
+    <h2 id="server-injection">Server Injection</h2>
+    <figure>
+      <img src="{{site}}assets/app-server-injection.png" loading="lazy" alt="Workbench Server Injection editor for reviewing a Client Message before sending it." width="960" height="600">
+      <figcaption>Review a real Client Message and its target before sending it. <a href="{{site}}docs/server-injection/">Review a message <span aria-hidden="true">→</span></a></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="walkthrough" aria-labelledby="connect">
+  <div class="guide-title">
+    <span class="eyebrow">Agent quickstart</span>
+    <h2 id="connect">Connect your agent</h2>
+    <p>Start with a page that uses the official Lightstreamer Web Client. DevTools can stay closed.</p>
+    <a href="{{site}}docs/">Read the docs <span aria-hidden="true">→</span></a>
+  </div>
+  <ol class="steps">
+    <li>
+      <h3>Install the extension</h3>
+      <p>Get Workbench for <a href="{{store}}" target="_blank" rel="noopener noreferrer">Chrome</a> or <a href="https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/" target="_blank" rel="noopener noreferrer">desktop Firefox</a>.</p>
+    </li>
+    <li>
+      <h3>Run setup once with npx</h3>
+      <p>Install <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 22.12+</a> on the same computer. Run this in a terminal. Use <code>npx.cmd</code> in Windows PowerShell.</p>
+      {{browser-commands}}
+      <p>Save the printed settings. Follow the guide for your agent.</p>
+      <div class="agents">
+        <a href="{{site}}docs/agent-access/#claude-code">Claude Code</a>
+        <a href="{{site}}docs/agent-access/#codex">Codex</a>
+        <a href="{{site}}docs/agent-access/#kiro">Kiro</a>
+        <a href="{{site}}docs/agent-access/#cursor">Cursor</a>
+        <a href="{{site}}docs/agent-access/#vs-code">VS Code</a>
+        <a href="{{site}}docs/agent-access/#gemini-cli">Gemini CLI</a>
+      </div>
+    </li>
+    <li>
+      <h3>Allow your website</h3>
+      <p>Select the Workbench icon. Check the origin and choose <strong>Allow on this website</strong>. Other programs running as your user can access allowed sites. Requested Evidence may reach your model provider.</p>
+      <a href="{{site}}docs/agent-access/#check-the-connection">Try your first request <span aria-hidden="true">→</span></a>
+    </li>
+  </ol>
+</section>
+
+<section class="questions" aria-labelledby="questions">
+  <div class="guide-title">
+    <h2 id="questions">Common questions</h2>
+    <a href="{{site}}docs/faq/">All questions <span aria-hidden="true">→</span></a>
+  </div>
+  <div>
+    <details><summary>Can I use Workbench without an agent?</summary><p>Yes. Install the extension and <a href="{{site}}docs/getting-started/">open the DevTools panel</a>. Manual inspection needs only the extension.</p></details>
+    <details><summary>Which websites can my agent see?</summary><p>Only sites you allow. Access covers all regular tabs on the same origin in that profile. <a href="{{site}}docs/agent-access/#access-and-data">Revoke access</a> from the toolbar to remove permission.</p></details>
+    <details><summary>Why does the popup say there is no active session?</summary><p>Permission lets your agent start a session. Ask it to start Capture, then check for new activity. <a href="{{site}}docs/troubleshooting/#an-agent-cannot-find-workbench">Check your connection</a>.</p></details>
+  </div>
+</section>

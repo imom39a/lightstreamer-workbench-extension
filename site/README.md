@@ -2,7 +2,9 @@
 
 The first-party Lightstreamer Workbench site is a static GitHub Pages artifact. Markdown content lives in `site/content/`; shared policy content comes from root `PRIVACY.md` and `SECURITY.md`; current product screenshots come from `docs/assets/`.
 
-The only site JavaScript is `site/assets/site-analytics.js`. It loads the dedicated GA4 website stream (`G-SFDTHQK6C4`) only at the official HTTPS GitHub Pages origin and base path. The website stream has Enhanced Measurement off. Local preview, forks, and offline exports do not load the Google tag. The script sends one `page_view` per document with URL query and fragment removed, no referrer, and `app_surface=website`; GA4 can also collect standard session and engagement information. The privacy page has a browser-local opt-out control. The documentation site uses property `556788190` (Lightstreamer Workbench Documentation) under account `402536926`. Extension usage stays in property `547418482`, so website visits and Workbench usage have separate reports.
+Two deferred scripts run on the site. `site/assets/site-docs.js` enhances static HTML with tab selection, command and prompt copying, and local search over the guide headings. It makes no requests and stores no preferences. The browser choice follows links to the agent guide in the URL. Keep setup commands and all guide text readable with JavaScript disabled.
+
+`site/assets/site-analytics.js` loads the dedicated GA4 website stream (`G-SFDTHQK6C4`) only at the official HTTPS GitHub Pages origin and base path. The website stream has Enhanced Measurement off. Local preview, forks, and offline exports do not load the Google tag. The script sends one `page_view` per document with URL query and fragment removed, no referrer, and `app_surface=website`; GA4 can also collect standard session and engagement information. The privacy page has a browser-local opt-out control. The documentation site uses property `556788190` (Lightstreamer Workbench Documentation) under account `402536926`. Extension usage stays in property `547418482`, so website visits and Workbench usage have separate reports.
 
 ```bash
 npm run site:build
@@ -14,7 +16,7 @@ The build writes only public routes and required local assets to ignored `site-d
 
 ## Content map
 
-The home page is the documentation overview. It explains the first Workbench workflow with one workspace screenshot, links to task guides, and has a dedicated browser agent section with the data-sharing boundary. `docs/` is a compact directory for readers who know the guide they need. `docs/developer-guide/` is the Inspect activity procedure; the Local Injection, Server Injection, and Agent access procedures live in their own guides. Keep one Chrome Web Store installation link in the home page's Start section rather than adding a separate call to action.
+The home page leads with both store links and the agent guide. The preview uses current Workbench screenshots. `docs/` is the quickstart for agent access and manual inspection. `docs/agent-access/` owns the detailed browser and client instructions. `docs/getting-started/` covers the DevTools panel. Keep the three installation surfaces in sync. The `{{browser-commands}}` placeholder renders pinned setup commands from `agent/package.json`. Change the public pin only when the matching package is available on npm.
 
 ## Social card
 
@@ -26,4 +28,4 @@ The final card remains exactly `1280x640`; `npm run site:check` enforces that di
 
 Use [ASD-STE100-style Simplified Technical English](https://www.asd-ste100.org/) for all public copy. Use short, active sentences. Give one action in each numbered step. Use the same word for the same action or object. Do not use idioms or promotional slogans. Keep official Lightstreamer and Workbench terms exact when a simpler word would change the technical meaning.
 
-Keep each procedure in one guide. The home page and documentation directory link to those procedures instead of repeating them. Keep connection steps and the optional skill instructions in the public Agent access guide. Explain the browser permissions, controls and data sharing beside the relevant actions. Keep builds and contributor procedures in the repository. Distinguish source behavior from published releases. Preserve dated release history when a setup procedure changes.
+Keep detailed connection steps and the optional skill instructions in the public Agent access guide. Explain the browser permissions, controls and data sharing beside the relevant actions. Keep builds and contributor procedures in the repository. Distinguish source behavior from published releases. Preserve dated release history when a setup procedure changes.

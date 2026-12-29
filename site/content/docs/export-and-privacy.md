@@ -1,39 +1,42 @@
-## Store data categories
-
-Workbench inspects Lightstreamer application values. Those values can contain personal, health, financial, authentication, communication, or location information. The store disclosures cover this captured data, including local processing and sharing with an agent. Each category may be absent from an individual Panel Session.
-
-Workbench does not request browser-history or device-location access. It can handle the inspected page's URL and location values inside application data. Captured Evidence is excluded from usage analytics and is not sent to the maintainers. Requested Evidence can reach your configured model provider.
+Review downloads and clipboard contents before sharing. Even one field can contain private data.
 
 ## Export Evidence
 
-1. Select the Scope you want to export.
-2. Open **More actions → Export current Scope**.
-3. Select JSON or offline HTML.
-4. Review the redaction options.
-5. Create the export.
+1. Select the smallest useful [Scope]({{site}}docs/workspace/#runtime-scope).
+2. Open **More actions → Export Scope…**.
+3. Under **Redact sensitive categories**, choose what to hide. Check item names, COMMAND keys and identifiers.
+4. Leave **Include complete establishment and COMMAND generation evidence** unchecked unless you need that detail.
+5. Choose **Download JSON** for structured data or **Download HTML** for an offline report.
 
-An export is a local download. Workbench excludes credentials and Client Message bodies from structural exports. Full Evidence requires an explicit choice and can contain private application data.
+Both formats save a local snapshot. Structural exports exclude connection credentials and Client Message bodies. Other application data can remain visible.
 
-**Copy retained scoped Evidence** also redacts Client Message bodies, processed responses, and denial text. A complete raw copy of one event can contain application data.
+For events matching Scope and Filter, use **Copy retained scoped Evidence**. This bulk copy redacts Client Message bodies, processed responses and denial text. A raw copy of one event can expose those values.
+
+## Store data categories
+
+Store disclosures cover data Workbench can process locally or share with an agent. Depending on the application, values can contain personal, health, financial, authentication, communication or location information.
+
+Workbench sees the inspected page's URL and any location values the app supplies. It requests neither browser history nor device location. Workbench never sends captured Evidence to the maintainers.
 
 ## Agent access
 
-Access starts off. Workbench 2.2.0 uses Native Messaging to connect to the local Node companion. Local programs running as your user can use the companion for authorized websites. Revoke access from the toolbar to remove a website grant. Sharing a DevTools investigation is a separate choice for that panel. Read [Agent access]({{site}}docs/agent-access/#access-and-data) before sharing data.
+Access starts off. Workbench 2.2.0 uses Native Messaging to connect the Node companion. **Local programs running as your user** can request Workbench tools for authorized websites. Agents may retain results or send them to their model provider.
+
+**Stop session** keeps the grant. **Revoke access** removes it for every tab on that origin. Sharing a DevTools panel is separate. Review [what agents can access]({{site}}docs/agent-access/#access-and-data).
 
 ## Temporary storage
 
-Each website or panel session owns its Event History. A new panel starts empty. A controlled Close attempts erasure. An abnormal stop can leave residual data until the extension runs again.
-
-See [retained history]({{site}}docs/evidence/#retained-history) for capacity, rolling retention, and storage failure behavior.
+Each website or panel session starts with an empty [Event History]({{site}}docs/evidence/#retained-history). Workbench attempts erasure when the session ends. A crash can leave residual data until a later cleanup. Downloads and clipboard copies persist separately.
 
 ## Usage analytics
 
-Configured Chrome production builds enable usage analytics by default. Firefox analytics starts Off and sends only when both Firefox's optional technical-and-interaction permission and Workbench's analytics preference allow it. Turning it On opens a short consent window; select **Request Firefox permission**, then choose **Allow** in Firefox's native prompt. Cancel or Deny leaves analytics Off and the panel usable.
+Change **Share usage analytics** under **More actions → Help & resources → Usage analytics**.
 
-Analytics sends fixed feature names, foreground engagement, coarse outcomes, version, time, and a random installation identifier to Google Analytics.
+- **Chrome** enables analytics by default in configured production builds.
+- **Firefox** starts with analytics off. To enable it, turn on the setting, select **Request Firefox permission** when prompted and choose **Allow**. Cancel or Deny leaves analytics off and the panel usable.
 
-Use **More actions → Help & resources → Usage analytics** to turn this off. Turning it off, or removing Firefox's optional permission, removes the saved identifier and analytics session. Granting native permission later does not override an explicit Workbench opt-out.
+When enabled, the extension sends fixed feature names, foreground engagement, coarse outcomes, version, time and a random installation identifier to Google Analytics. It excludes Evidence, payloads, inspected URLs, search text, Drafts and raw errors.
 
-Extension analytics excludes captured Evidence, payloads, inspected URLs, search text, Drafts, and raw errors. Agent access is separate from analytics. The published website uses a separate Google Analytics stream for page visits. It can set first-party analytics cookies. The website does not send Workbench Evidence to Analytics. Use the [website control]({{site}}privacy/#website-analytics) to turn off website analytics in this browser.
+Turning analytics off or removing Firefox's optional technical-and-interaction permission clears the identifier and analytics session. Granting permission later preserves an explicit Workbench opt-out.
 
-Read the [Privacy policy]({{site}}privacy/) for the complete data policy.
+This website measures visits separately and can set first-party analytics cookies. It receives no Workbench Evidence. [Turn off website analytics]({{site}}privacy/#website-analytics) in this browser or read the [Privacy policy]({{site}}privacy/).

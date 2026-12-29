@@ -1,43 +1,36 @@
-Server Injection sends one reviewed Client Message through the page-owned Lightstreamer client. It uses the current Session and the client's normal `sendMessage` API. It does not create an inbound Server Update.
-
-An authorized [agent]({{site}}docs/agent-access/) can prepare a Draft. A person must review the exact Client Message, target and arguments in the toolbar popup or shared panel. Approval permits one send. Repeated requests with the same ID retrieve the receipt. Never retry an Unknown outcome automatically.
+**Server Injection sends a real Client Message** through the page's Lightstreamer client and current Session. The server application decides which updates follow. To test an incoming Item Update in the page, use [Local Injection]({{site}}docs/local-injection/).
 
 ## Send a message
 
-1. Select a captured Client Message or a live public-API client.
-2. Select **Create Server Injection Draft** or **Author Client Message**.
-3. Check the page, client, and Session.
-4. Edit the message body, sequence, timeout, and disconnected-send choice.
-5. Correct validation errors.
-6. Select **Review Client Message**.
-7. Check every send argument.
-8. Select **Send Client Message once**.
-9. Read the outcome.
+1. Select a [captured Client Message]({{site}}docs/evidence/#client-messages) and choose **Create Server Injection Draft**. To start from scratch, select a live public-API client and choose **Author Client Message**.
+2. Verify the page, client and Session. Sending a copy can repeat the original message's effects.
+3. Edit the body using the application's message contract. Workbench cannot infer it from an Item Update.
+4. Set **Sequence**, **Delay timeout** and **Enqueue while disconnected**. Resolve validation errors and select **Review Client Message**.
+5. Check the exact `sendMessage` call. Choose **Back to edit** or **Send Client Message once**.
 
-The message format belongs to the application. Use a captured Client Message or the application's documented message contract. An Item Update is not a Client Message template.
-
-A Local Draft or Scenario can block Server Injection until you close it.
+If sending is unavailable, check for an open Local Injection Draft or Scenario.
 
 ## Read the outcome
 
 | Outcome | Meaning |
 | --- | --- |
-| **Processed** | Lightstreamer handled the message. This does not prove a business result. |
-| **Denied** | The server rejected the message. |
-| **Discarded** | The message did not reach the Metadata Adapter. |
-| **Aborted** | The message was aborted before network transmission. |
-| **Unknown** | Workbench cannot prove whether server-side effects occurred. |
+| **Processed** | Lightstreamer handled the message. Verify application effects separately. |
+| **Denied** | The server denied the requested outcome. |
+| **Discarded** | The message never reached the Metadata Adapter. |
+| **Aborted** | Transmission never started. |
+| **Server Injection not attempted** | The target failed the final check. |
+| **Unknown** | Server effects remain uncertain. |
 
-Workbench does not retry automatically. **Prepare separate Repeat…** creates a new call and can duplicate effects.
+For **Unknown**, open **Trace details** and investigate the existing request ID. Workbench never retries automatically. **Prepare separate Repeat…** prepares another call that can duplicate effects.
+
+## Review an agent request
+
+Review the [agent's Draft]({{site}}docs/agent-access/#access-and-data) in the toolbar popup for a website session or in the shared DevTools panel. Check the exact target, body and options. Approval allows the agent to send once. Repeated execution requests with that ID retrieve the receipt.
 
 ## Application Message Recipes
 
-An application can provide optional recipes for message bodies and arguments. Selecting a recipe fills a Draft. You must still review the message before sending it.
-
-For the adapter contract, see [Server Injection architecture on GitHub](https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/ARCHITECTURE.md#server-injection-delivery-architecture).
+An application can [offer recipes]({{github}}/blob/main/docs/ARCHITECTURE.md#server-injection-delivery-architecture) that fill an authored Draft. Review every argument before sending.
 
 ## Data handling
 
-Server Injection sends data to the application's configured server. Structural exports and bulk copies redact Client Message bodies. A raw copy of one event can contain private data.
-
-Read [Export and privacy]({{site}}docs/export-and-privacy/) before sharing Evidence.
+Structural exports and bulk copies omit Client Message bodies. A raw event can contain private data. [Review your export]({{site}}docs/export-and-privacy/#export-evidence) before sharing.

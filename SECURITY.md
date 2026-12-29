@@ -10,7 +10,7 @@ Security fixes apply to the current Chrome Web Store release and the current `ma
 
 | Version | Status |
 | --- | --- |
-| `2.0.x` | Current public release; supported |
+| `2.2.x` | Current supported release |
 
 Older releases do not get routine fixes. Install the latest Chrome Web Store version before you report a vulnerability. Do not upgrade if the vulnerability is in the upgrade process.
 

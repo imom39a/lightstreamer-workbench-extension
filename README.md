@@ -4,7 +4,7 @@ A developer-tools extension for Chrome and desktop Firefox applications that use
 
 Inspect clients, Sessions, Subscriptions, Item Updates, snapshots, COMMAND keys, and outbound Client Messages. Test updates with Local Injection or send reviewed Client Messages with Server Injection.
 
-[Install from Chrome Web Store](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Install for Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) · [Get started](https://imom39a.github.io/lightstreamer-workbench-extension/docs/getting-started/) · [Agent setup](docs/browser-agent.md) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
+[Add to Chrome](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf) · [Add to Firefox](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/) · [Quickstart](https://imom39a.github.io/lightstreamer-workbench-extension/docs/) · [Agent setup](https://imom39a.github.io/lightstreamer-workbench-extension/docs/agent-access/) · [Support](https://imom39a.github.io/lightstreamer-workbench-extension/support/)
 
 ## Use Workbench
 
@@ -18,11 +18,17 @@ Capture is observational. Workbench does not create clients or subscribe for the
 
 ## Agent access
 
-With **Workbench 2.2.0**, [install Node companion 0.2.0](docs/browser-agent.md#build-and-register-the-companion) once per browser. Choose your agent and follow its setup instructions.
+With **Workbench 2.2.0** and Node.js 22.12.0 or later, [install the MCP companion from npm](docs/browser-agent.md#install-and-register-the-companion) once per browser. For the Chrome Web Store installation, run the following command.
+
+```sh
+npx --yes lightstreamer-workbench-agent@0.2.0 setup --browser chrome
+```
+
+For [unpacked Chrome](docs/browser-agent.md#chrome), [desktop Firefox](docs/browser-agent.md#desktop-firefox) or [Kiro on Windows with Edge](docs/agents/kiro-edge-verification.md), use the command for that browser. Edge is unverified. Use the printed configuration in your agent. Replace any old 0.1.8 entry.
 
 [Claude Code](docs/browser-agent.md#claude-code) · [Codex](docs/browser-agent.md#codex) · [Kiro](docs/browser-agent.md#kiro) · [Cursor](docs/browser-agent.md#cursor) · [GitHub Copilot](docs/browser-agent.md#github-copilot-in-vs-code) · [Other MCP clients](docs/browser-agent.md#other-local-clients)
 
-Check the version in your browser first. Workbench 2.1.0 cannot use the companion. After setup, click
+Workbench 2.1.0 cannot use the companion. After setup, click
 the Workbench icon on your application tab and choose **Allow on this website**.
 Ask your agent to start a session. DevTools can stay closed.
 

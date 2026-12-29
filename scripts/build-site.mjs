@@ -3,13 +3,13 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { marked, Renderer } from "marked";
+import { JSDOM } from "jsdom";
 
 import {
   CHROME_WEB_STORE_URL,
   GITHUB_REPOSITORY_URL,
   SITE_GA_MEASUREMENT_ID,
   SITE_BASE_PATH,
-  SITE_URL,
   canonicalUrl,
   sitePath
 } from "../site/site.config.mjs";
@@ -19,7 +19,7 @@ const outputRoot = resolve(projectRoot, "site-dist");
 const contentRoot = resolve(projectRoot, "site/content");
 const pages = [
   page("index.md", "index.html", "Lightstreamer Workbench", "Inspect Lightstreamer activity in Chrome or Firefox and test Item Updates or reviewed Client Messages.", "home"),
-  page("docs/index.md", "docs/index.html", "Documentation", "Install Lightstreamer Workbench and learn how to inspect Lightstreamer activity.", "docs"),
+  page("docs/index.md", "docs/index.html", "Quickstart", "Install Lightstreamer Workbench and learn how to inspect Lightstreamer activity.", "docs"),
   page("docs/developer-guide.md", "docs/developer-guide/index.html", "Inspect activity", "Use Workbench to capture, inspect, diagnose, and test Lightstreamer activity.", "docs"),
   page("docs/getting-started.md", "docs/getting-started/index.html", "Getting started", "Install Workbench, open its DevTools panel, and capture your first Lightstreamer session.", "docs"),
   page("docs/agent-access.md", "docs/agent-access/index.html", "Agent access", "Connect Claude Code, Codex, Kiro or another local MCP client to an authorized website with the Node companion. DevTools can stay closed.", "docs"),
@@ -37,8 +37,12 @@ const pages = [
 ];
 /** @type {Array<[string, Array<[string, string]>]>} */
 const documentationGroups = [
-  ["Use Workbench", [
-    ["Getting started", "docs/getting-started/"],
+  ["Get started", [
+    ["Quickstart", "docs/"],
+    ["Agent access", "docs/agent-access/"],
+    ["DevTools setup", "docs/getting-started/"]
+  ]],
+  ["Inspect", [
     ["Inspect activity", "docs/developer-guide/"],
     ["Workspace", "docs/workspace/"],
     ["Evidence", "docs/evidence/"],
@@ -46,8 +50,7 @@ const documentationGroups = [
   ]],
   ["Test behavior", [
     ["Local Injection", "docs/local-injection/"],
-    ["Server Injection", "docs/server-injection/"],
-    ["Agent access", "docs/agent-access/"]
+    ["Server Injection", "docs/server-injection/"]
   ]],
   ["Reference", [
     ["Export and privacy", "docs/export-and-privacy/"],
@@ -56,25 +59,37 @@ const documentationGroups = [
   ]]
 ];
 
+const guideLinks = documentationGroups.flatMap(([, entries]) => entries);
+const version = JSON.parse(await readFile(resolve(projectRoot, "agent/package.json"), "utf8")).version;
+const searchLinks = [];
+const documents = [];
+
 await rm(outputRoot, { recursive: true, force: true });
 await mkdir(resolve(outputRoot, "assets"), { recursive: true });
 
 for (const definition of pages) {
   const markdown = await readFile(resolve(contentRoot, definition.source), "utf8");
-  await writePage(definition, markdown);
+  preparePage(definition, markdown);
 }
 
-await writePage(
+preparePage(
   { output: "privacy/index.html", title: "Privacy policy", description: "How Lightstreamer Workbench processes inspected-page data locally.", layout: "page", sourceHeading: true },
   await readFile(resolve(projectRoot, "PRIVACY.md"), "utf8")
 );
-await writePage(
+preparePage(
   { output: "security/index.html", title: "Security policy", description: "Supported versions and private vulnerability-reporting guidance.", layout: "page", sourceHeading: true },
   await readFile(resolve(projectRoot, "SECURITY.md"), "utf8")
 );
 
+for (const { definition, body, headings } of documents) {
+  const target = resolve(outputRoot, definition.output);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, renderDocument(definition, body, headings));
+}
+
 await Promise.all([
   copy("site/assets/site.css", "assets/site.css"),
+  copy("site/assets/site-docs.js", "assets/site-docs.js"),
   writeSiteAnalytics(),
   copy("docs/assets/logo.svg", "assets/logo.svg"),
   copy("docs/assets/mascot.png", "assets/mascot.png"),
@@ -109,16 +124,33 @@ async function writeSiteAnalytics() {
   await writeFile(resolve(outputRoot, "assets/site-analytics.js"), source.replaceAll("__SITE_GA_MEASUREMENT_ID__", SITE_GA_MEASUREMENT_ID));
 }
 
-async function writePage(definition, source) {
+function preparePage(definition, source) {
   const normalizedSource = definition.sourceHeading ? stripFirstHeading(source) : source;
   const body = renderMarkdown(replacePlaceholders(normalizedSource));
-  const target = resolve(outputRoot, definition.output);
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, renderDocument(definition, body));
+  const article = JSDOM.fragment(body);
+  const headings = [...article.querySelectorAll("h2[id]")].map(node => ({ id: node.id, text: node.textContent.trim() }));
+  if (definition.layout === "docs") {
+    const path = sitePath(definition.output.replace(/index\.html$/, ""));
+    searchLinks.push({ href: path, text: definition.title });
+    for (const node of article.querySelectorAll("h2[id], h3[id], details[id] > summary")) {
+      const id = node.id || node.parentElement.id;
+      searchLinks.push({ href: `${path}#${id}`, text: node.textContent.trim(), guide: definition.title });
+    }
+  }
+  documents.push({ definition, body, headings });
+}
+
+function browserCommands() {
+  const panels = ["Chrome", "Firefox"].map(name => {
+    const browser = name.toLowerCase();
+    return `<div data-tab="${name}"><h3 id="${browser}">${name}</h3><pre tabindex="0"><code>npx --yes lightstreamer-workbench-agent@${version} setup --browser ${browser}</code></pre></div>`;
+  });
+  return `<div data-tabs="browser">${panels.join("")}</div>`;
 }
 
 function replacePlaceholders(source) {
   return source
+    .replaceAll("{{browser-commands}}", browserCommands())
     .replaceAll("{{site}}", SITE_BASE_PATH)
     .replaceAll("{{store}}", CHROME_WEB_STORE_URL)
     .replaceAll("{{github}}", GITHUB_REPOSITORY_URL);
@@ -152,7 +184,7 @@ function renderMarkdown(source) {
   return marked.parse(source, { renderer, gfm: true });
 }
 
-function renderDocument(definition, body) {
+function renderDocument(definition, body, headings) {
   const canonical = canonicalUrl(definition.output === "index.html" ? "" : definition.output.replace(/index\.html$/, ""));
   const home = definition.layout === "home";
   return `<!doctype html>
@@ -173,30 +205,55 @@ function renderDocument(definition, body) {
     <link rel="icon" href="${sitePath("assets/logo.svg")}" type="image/svg+xml">
     <link rel="stylesheet" href="${sitePath("assets/site.css")}">
     <script src="${sitePath("assets/site-analytics.js")}" defer></script>
+    <script src="${sitePath("assets/site-docs.js")}" defer></script>
   </head>
   <body class="site-page">
     <a class="a-skip" href="#main-content">Skip to content</a>
     ${renderHeader(definition.output)}
-    <div class="a-shell">
-      ${renderSidebar(definition.output)}
-      <div class="a-content-column">
-        ${renderMobileNavigation(definition.output)}
-        <main id="main-content" class="a-main${home ? " a-home-main" : ""}">
-          ${home ? body : `${renderArticleIntro(definition)}<article class="article-content">${body}</article>`}
-        </main>
-        ${renderFooter()}
-      </div>
-    </div>
+    ${renderMobileNavigation(definition.output)}
+    ${home ? `<main id="main-content" class="home">${body}</main>` : renderGuide(definition, body, headings)}
+    ${renderFooter()}
+    ${renderSearch()}
   </body>
 </html>\n`;
 }
 
 function renderHeader(currentOutput) {
-  return `<header class="site-header a-header"><div class="a-header-inner"><a class="a-brand" href="${sitePath()}" aria-label="Lightstreamer Workbench home"><span>Lightstreamer <strong>Workbench</strong></span></a><nav class="a-header-links" aria-label="Site"><a href="${sitePath()}"${currentOutput === "index.html" ? ' aria-current="page"' : ""}>Overview</a><a href="${GITHUB_REPOSITORY_URL}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav></div></header>`;
+  return `<header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="${sitePath()}" aria-label="Lightstreamer Workbench home">
+        <img src="${sitePath("assets/logo.svg")}" width="33" height="33" alt="">
+        <span>Lightstreamer <strong>Workbench</strong></span>
+      </a>
+      <nav aria-label="Site">
+        <a href="${sitePath("docs/")}"${currentOutput.startsWith("docs/") ? ' aria-current="true"' : ""}>Docs</a>
+        ${navLink("Releases", "releases/", currentOutput)}
+        <a href="${GITHUB_REPOSITORY_URL}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+      <button type="button" class="search-trigger" aria-label="Search docs" aria-haspopup="dialog" hidden>
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>
+        <span>Search docs</span><kbd>/</kbd>
+      </button>
+      <a class="store-button" href="${CHROME_WEB_STORE_URL}" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
+    </div>
+  </header>`;
 }
 
-function renderArticleIntro(definition) {
-  return `<header class="article-intro"><h1>${escapeHtml(definition.title)}</h1></header>`;
+function renderGuide(definition, body, headings) {
+  const current = definition.output;
+  const group = documentationGroups.find(([, entries]) => entries.some(([, path]) => current === path + "index.html"));
+  const index = guideLinks.findIndex(([, path]) => current === path + "index.html");
+  const adjacent = (entry, next) => entry ? `<a rel="${next ? "next" : "prev"}" href="${sitePath(entry[1])}"><small>${next ? "Next →" : "← Previous"}</small>${escapeHtml(entry[0])}</a>` : "";
+  return `<div class="guide-shell">
+    ${renderSidebar(current)}
+    <main id="main-content" class="guide">
+      <div class="eyebrow">${escapeHtml(group?.[0] ?? "Lightstreamer Workbench")}</div>
+      <h1>${escapeHtml(definition.title)}</h1>
+      <article class="article-content">${body}</article>
+      ${index < 0 ? "" : `<nav class="adjacent" aria-label="More guides">${adjacent(guideLinks[index - 1], false)}${adjacent(guideLinks[index + 1], true)}</nav>`}
+    </main>
+    ${headings.length < 2 ? "" : `<nav class="contents" aria-label="On this page"><p>On this page</p>${headings.map(({id, text}) => `<a href="#${id}">${escapeHtml(text)}</a>`).join("")}</nav>`}
+  </div>`;
 }
 
 function navLink(label, path, currentOutput) {
@@ -205,23 +262,35 @@ function navLink(label, path, currentOutput) {
 }
 
 function renderSidebar(currentOutput) {
-  return `<aside class="a-sidebar" aria-label="Documentation navigation"><div class="a-sidebar-inner"><p class="a-sidebar-label">Documentation</p><nav aria-label="Guides">${navLink("Overview", "", currentOutput)}${navLink("All guides", "docs/", currentOutput)}${documentationGroups.map(([group, links]) => `<div class="a-nav-group"><p>${group}</p>${links.map(([label, path]) => navLink(label, path, currentOutput)).join("")}</div>`).join("")}</nav></div></aside>`;
+  return `<aside class="a-sidebar"><nav aria-label="Guides">${documentationGroups.map(([group, links]) => `<div class="nav-group"><p>${group}</p>${links.map(([label, path]) => navLink(label, path, currentOutput)).join("")}</div>`).join("")}</nav></aside>`;
 }
 
 function renderMobileNavigation(currentOutput) {
-  const links = [["Overview", ""], ["All guides", "docs/"], ...documentationGroups.flatMap(([, entries]) => entries)];
+  const links = [...guideLinks, ["Release notes", "releases/"], ["Support", "support/"]];
   return `<details class="a-mobile-index"><summary>Browse documentation</summary><nav aria-label="Mobile documentation navigation">${links.map(([label, path]) => navLink(label, path, currentOutput)).join("")}</nav></details>`;
+}
+
+function renderSearch() {
+  return `<dialog aria-label="Search documentation">
+    <div class="search-bar"><input type="search" aria-label="Search guides and sections" placeholder="Search guides and sections…" autocomplete="off" autofocus>
+      <form method="dialog"><button>Close</button></form>
+    </div>
+    <nav aria-label="Search results">${searchLinks.map(({href, text, guide}) => `<a href="${href}">${guide ? `<small>${escapeHtml(guide)}</small> ` : ""}${escapeHtml(text)}</a>`).join("")}</nav>
+    <p role="status" hidden>No matching sections. Try a browser, agent or task.</p>
+  </dialog>`;
 }
 
 function renderFooter() {
   const links = [
+    ["Docs", sitePath("docs/")],
     ["Releases", sitePath("releases/")],
+    ["Roadmap", sitePath("roadmap/")],
     ["Support", sitePath("support/")],
     ["Privacy", sitePath("privacy/")],
     ["Security", sitePath("security/")],
     ["Source", GITHUB_REPOSITORY_URL]
   ];
-  return `<footer class="site-footer a-footer"><span>Lightstreamer Workbench</span><nav aria-label="Footer">${links.map(([label, href]) => `<a href="${href}"${String(href).startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`).join("")}</nav></footer>`;
+  return `<footer class="site-footer"><span>Lightstreamer Workbench</span><nav aria-label="Footer">${links.map(([label, href]) => `<a href="${href}"${String(href).startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`).join("")}</nav></footer>`;
 }
 
 function renderSitemap() {
@@ -231,7 +300,7 @@ function renderSitemap() {
 }
 
 function renderNotFound() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Lightstreamer Workbench</title><link rel="stylesheet" href="${sitePath("assets/site.css")}"></head><body class="site-page"><a class="a-skip" href="#main-content">Skip to content</a>${renderHeader("404.html")}<div class="a-shell">${renderSidebar("404.html")}<div class="a-content-column">${renderMobileNavigation("404.html")}<main id="main-content" class="a-main"><p class="a-eyebrow">404</p><h1>This page does not exist.</h1><p>Open the <a href="${sitePath()}">overview</a> or <a href="${sitePath("docs/")}">browse the guides</a>.</p></main>${renderFooter()}</div></div></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found · Lightstreamer Workbench</title><link rel="stylesheet" href="${sitePath("assets/site.css")}"></head><body class="site-page"><a class="a-skip" href="#main-content">Skip to content</a>${renderHeader("404.html")}${renderMobileNavigation("404.html")}<main id="main-content" class="not-found"><p class="eyebrow">404</p><h1>This page does not exist.</h1><p>Open the <a href="${sitePath()}">home page</a> or <a href="${sitePath("docs/")}">browse the guides</a>.</p></main>${renderFooter()}</body></html>`;
 }
 
 function escapeHtml(value) {

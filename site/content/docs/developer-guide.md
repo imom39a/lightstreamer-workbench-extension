@@ -1,24 +1,24 @@
-Use this procedure to find and inspect activity from the page's Lightstreamer client. For installation and the first Session, see [Getting started]({{site}}docs/getting-started/).
+To trace a changed value, [open Workbench in DevTools]({{site}}docs/getting-started/#open-the-panel) before you reproduce the change. Workbench observes the connections and Subscriptions your application creates.
 
 ## Inspect Lightstreamer activity
 
-1. Open Workbench before the activity you want to capture.
-2. Check **Capture** and **Coverage** in the operating strip.
-3. Select the relevant client, Session, Subscription, or item in **Scope**.
-4. Use **Filter** to reduce the visible Evidence.
-5. Use **Find** to locate a value within that Evidence.
-6. Select an event to inspect its Fields in **Context**.
+1. Check **Capture** and **Coverage** at the top of the panel.
+2. Reproduce the change. Choose **Freeze Evidence** if rows move too quickly. Capture continues.
+3. In **Scope**, select the client, Session, Subscription or item. Start with **Inspected page** if you're unsure.
+4. Use **Filter** to narrow events to an item or key. Use **Find** to locate a value without changing the Filter.
+5. Select a row marked `U` in **Ordered Evidence**. Compare its fields in **Context** with the previous update for that item and key.
+6. Open **Evidence metadata** to check the time and source. **LOCAL** marks a Local Injected Update.
 
-Scope, Filter, Find, and selection are independent. **Freeze Evidence** stops the view from following new events. Capture continues.
-
-Check Coverage and retained history before drawing conclusions from missing events. Workbench observes the page's clients. It does not connect or subscribe for the application. See [Ordered Evidence]({{site}}docs/evidence/) for Filter, Find, and history controls. For a COMMAND key, follow the [COMMAND lifecycle guide]({{site}}docs/command-state/).
+Missing an update? Check [Coverage]({{site}}docs/troubleshooting/#no-lightstreamer-activity-appears) and [retained history]({{site}}docs/evidence/#retained-history).
 
 ## Keyboard essentials
 
-- **Tab / Shift+Tab** moves between controls and surfaces.
-- In Scope, use arrow keys to navigate. Use Enter or Space to select a Scope.
-- In Evidence, use Up/Down to select rows. Use Enter to open Context.
-- **Control/Command+F** opens Search scopes from Scope, Evidence Find elsewhere, or Find within an active document.
-- **Escape** closes the active transient control. It does not inject or clear history.
+- **Tab** and **Shift+Tab** move between controls.
+- In Scope, use arrow keys to move and **Enter** or **Space** to select.
+- In Evidence, use **↑** and **↓** to select rows and **Enter** to open Context.
+- **Ctrl+F** (**⌘F** on Mac) searches scopes, Evidence or the active document, depending on focus.
+- **Escape** closes the active control without injecting or clearing history.
 
-Injection, clear, and export actions have visible controls. There is no Injection keyboard shortcut.
+Use the on-screen controls to inject, clear or export. Injection has no keyboard shortcut.
+
+Next, [trace a COMMAND key]({{site}}docs/command-state/) or [test a changed value locally]({{site}}docs/local-injection/).

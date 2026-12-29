@@ -1,42 +1,40 @@
-## Requirements
-
-- Google Chrome or desktop Firefox 140+ on Windows, macOS, or Linux, with permission to install the extension and open developer tools.
-- A page that uses the official Lightstreamer Web Client.
-- Authorization to inspect the page and any data it displays.
-
-The browser extension is enough for inspection. It uses the application's existing Lightstreamer connection. Workbench does not require an account or a Workbench server. Firefox private browsing is disabled for this release.
-
-For [agent access]({{site}}docs/agent-access/) with DevTools closed, use Workbench 2.2.0 with Node companion 0.2.0. Follow the steps below for manual inspection.
+Inspect your first Item Update in DevTools. You only need the browser extension. To work with an agent instead, follow [Agent access]({{site}}docs/agent-access/).
 
 ## Install
 
-1. Install Workbench from the [Chrome Web Store]({{store}}) or [Firefox Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/). Check [release notes]({{site}}releases/) for version details.
-2. Open the application page you want to inspect.
-3. Open the browser's developer tools.
-4. Select **Lightstreamer Workbench** from the DevTools panels.
-5. Check Capture and Coverage. If you need to capture a missing client from startup, save your work before reloading the page.
+Use Chrome or desktop Firefox 140+ on Windows, macOS or Linux.
 
-Firefox requires installation consent because an agent can receive application data. Website and panel access start off in 2.2.0. Usage analytics has separate optional Firefox consent and starts off. See [Export and privacy]({{site}}docs/export-and-privacy/).
+<div class="install-links">
+  <a class="store-button" href="{{store}}" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
+  <a class="store-button secondary" href="https://addons.mozilla.org/en-US/firefox/addon/lightstreamer-workbench/" target="_blank" rel="noopener noreferrer">Add to Firefox</a>
+</div>
+
+Firefox asks for consent to handle application data during installation. Agent access starts off. In Firefox, usage analytics requires [separate permission]({{site}}docs/export-and-privacy/#usage-analytics).
+
+## Open the panel
+
+1. Open a regular tab with an application you have permission to inspect. It must use the official Lightstreamer Web Client.
+2. Open your browser's developer tools on that tab.
+3. Select **Lightstreamer Workbench** in the panel list.
+
+Need a page to try? Open the [Basic Chat Demo](https://demos.lightstreamer.com/ChatDemo/) after installing Workbench. You can observe incoming messages without posting to the chat.
 
 ## Check Capture and Coverage
 
-The operating strip shows two independent states:
+Read both indicators at the top of the panel.
 
-- **Capture** shows whether Workbench accepts activity.
-- **Coverage** shows how much of the applicable Lightstreamer runtime Workbench can observe.
+- **Capture** tells you whether Workbench is recording activity.
+- **Coverage** tells you how much of the application's Lightstreamer activity Workbench can observe.
 
-If Coverage is LIMITED or UNAVAILABLE, do the displayed recovery action. Do not use missing Evidence as proof until you correct the Coverage problem.
+For **LIMITED** or **UNAVAILABLE** Coverage, follow the recovery action in the panel. If the app was open before installation, save your work before reloading to capture clients from startup.
 
 ## Inspect your first Session
 
-1. Open **Scope**.
-2. Select a client, Session, Subscription, item, or listener.
-3. Read the matching events in **Ordered Evidence**.
-4. Select one row to show **Context**.
-5. Use **Find** to move between matches without changing the visible set.
-6. Use **Filter** to change the visible set.
-7. Select **Freeze Evidence** when you need a stable historical view. Capture continues.
-8. Open **Notifications** when the footer shows a condition or recent diagnostic.
-9. Dismiss a footer message if it obstructs the workspace. This action does not delete the notification or Evidence.
+1. Expand a client in **Scope**.
+2. Select a Subscription under its Session. In the chat demo, look for `chat_room`.
+3. Wait for a new Item Update in **Ordered Evidence**. A quiet chat can take time.
+4. Select the update to see its fields in **Context**.
 
-Next, use [Inspect activity]({{site}}docs/developer-guide/) or read about the [Workbench workspace]({{site}}docs/workspace/).
+Use **Freeze Evidence** to keep a row in view. Capture continues. Next, [filter activity and find a value]({{site}}docs/developer-guide/) or [learn the workspace controls]({{site}}docs/workspace/).
+
+Each panel starts with an empty history. [Export the Evidence you need]({{site}}docs/export-and-privacy/#export-evidence) before closing the panel.

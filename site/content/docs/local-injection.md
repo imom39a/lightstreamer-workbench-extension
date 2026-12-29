@@ -1,36 +1,28 @@
-Local Injection delivers an Item Update to a live Subscription in the inspected page. It does not change captured Evidence or contact Lightstreamer Server. Application listeners can trigger other actions.
+Test a changed value by delivering an extra Item Update to the current listeners on one live Subscription. Workbench leaves captured Evidence unchanged and sends nothing to Lightstreamer Server. **Application listeners can still trigger other actions.**
 
 ## Test one update
 
-1. Select compatible Item Update Evidence or a live COMMAND item in Scope.
-2. Select **Create Local Injection Draft** or **Author COMMAND Item Update**.
-3. Check the target and Session.
-4. Edit the update in the JSON editor.
-5. Correct validation errors.
-6. Review the Source comparison if the Draft uses captured Evidence.
-7. Select **Inject locally**.
-8. Read the outcome and related **LOCAL** Evidence.
-
-Workbench revalidates the Draft and target before one delivery attempt. A stale or invalid target blocks delivery. A delivered outcome does not prove an application business result.
+1. Select a [captured Item Update]({{site}}docs/developer-guide/) and choose **Create Local Injection Draft** in Context. For a new COMMAND update, select a live item in Scope and choose **Author COMMAND Item Update**.
+2. Check the Subscription, item and Session. Edit one field in the JSON editor.
+3. Correct validation errors. For a captured update, choose **Compare Source** to check your changes.
+4. Choose **Inject locally** once. Workbench rechecks the Draft and [live target]({{site}}docs/troubleshooting/#local-injection-is-unavailable) before delivery.
+5. Read the outcome, look for the **LOCAL** row and verify the page's response separately.
 
 ## Test a sequence
 
-1. Convert a Draft to a Scenario.
-2. Add each update as an explicit Step.
-3. Set delays or Checkpoints if needed.
-4. Select **Review Scenario**.
-5. Use **Step next** or **Play** to run the reviewed sequence.
-6. Inspect each Step's outcome.
+Choose **Convert to Scenario** on a Draft. For example, add a COMMAND key, change a field and delete the key.
 
-All Steps use one target. A Scenario can contain up to 100 Steps. Workbench does not add visible Evidence automatically.
+1. Use **Choose captured updates** or **Add authored update** to add Steps. Each Scenario holds up to 100 explicit Steps for one target.
+2. Set delays or use **Add checkpoint** between Steps.
+3. Choose **Review Scenario** and check the order, values and timing.
+4. Use **Step next** to advance manually or **Play** to run the sequence.
 
-Keep the panel visible during execution. **Pause** and **Stop** control the Run. **Run again** creates a new Run and can deliver the updates again.
+Hiding the panel pauses the Run until you choose **Resume**. **Pause** and **Stop** cannot undo a delivery.
 
 ## Check results
 
-Checkpoints inspect Workbench data, such as Injection outcomes, committed Local Evidence, COMMAND keys, and field values. They do not test arbitrary DOM or server state.
+Checkpoints can verify delivery, committed Local Evidence, [COMMAND keys]({{site}}docs/command-state/) and field values. Check the page and server separately.
 
-A failure, target change, or unknown delivery stops the Run. Do not repeat an Injection with an unknown result. Inspect its existing outcome first.
+A failure, retired target or unknown delivery stops the Run. **Run again** can repeat effects. If the outcome is unknown, inspect the existing result and avoid repeating the Injection.
 
-For full Step, timing, and Checkpoint rules, see the [Scenario contract on GitHub](https://github.com/imom39a/lightstreamer-workbench-extension/blob/main/docs/adr/0012-run-local-injection-scenarios-as-immutable-single-target-plans.md).
-For automated tests, use [Agent access]({{site}}docs/agent-access/).
+See the [Scenario rules]({{github}}/blob/main/docs/adr/0012-run-local-injection-scenarios-as-immutable-single-target-plans.md) or [run tests with an agent]({{site}}docs/agent-access/).

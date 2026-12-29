@@ -6,35 +6,30 @@ This procedure tests the 2.2.0 extension with the 0.2.0 Node companion.
 Use a regular Edge profile and a test site you can authorize. Leave
 DevTools closed throughout. Kiro needs only the Workbench MCP server.
 
-## Build and load Workbench
+## Use your existing Workbench installation
 
-Use Node.js 22.14+ or 24 with npm for the source build. Open Windows PowerShell in the
-root of a trusted checkout. Run these commands as the user who runs Edge
-and Kiro.
+1. Open `edge://extensions` in the profile you use for the application.
+2. Find **Lightstreamer Workbench** and verify the version is **2.2.0**.
+   Keep your existing installation if it matches. Version 2.1.0 lacks
+   the Native Messaging connection.
+3. Copy the ID shown for this installation. If needed, open **Details**
+   to find the ID. Never use an ID supplied by a web page.
 
-```powershell
-node --version
-npm.cmd ci
-npm.cmd run build:agent
-npm.cmd run build
-```
-
-1. Open `edge://extensions` in the intended profile.
-2. Turn on **Developer mode** if your organization permits it.
-3. Select **Load unpacked** and choose the generated `dist` directory.
-4. Copy the ID from the **Lightstreamer Workbench** entry. Verify the
-   unpacked path and version. Never use an ID supplied by a web page.
-
-See [Microsoft's extension installation guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading).
+If Workbench is missing, open its [Chrome Web Store page](https://chromewebstore.google.com/detail/lightstreamer-workbench/kfpgbhfphbhkebglopimjhfnnmbifocf)
+in Edge and follow [Microsoft's instructions for other stores](https://support.microsoft.com/en-us/edge/add-turn-off-or-remove-extensions-in-microsoft-edge).
+The listing ID belongs to the Chrome Web Store. Verify the installed
+ID in Edge before you run setup.
 
 ## Configure Kiro once
 
-In the same PowerShell window, run the following commands and paste the
-verified ID at the prompt.
+Use [Node.js](https://nodejs.org/en/download) 22.12.0 or later with npm.
+Open Windows PowerShell under the same Windows account as Edge and Kiro.
+Run these commands from any folder. Paste the verified ID at the prompt.
 
 ```powershell
+node --version
 $extensionId = Read-Host 'Workbench ID from edge://extensions'
-node agent/dist/cli.mjs setup --browser edge --extension-id $extensionId
+npx.cmd --yes lightstreamer-workbench-agent@0.2.0 setup --browser edge --extension-id $extensionId
 ```
 
 Setup copies the companion to your user directory and registers a
@@ -46,10 +41,12 @@ It prints JSON for Kiro. It does not change Kiro's settings.
    For your user account, use `$HOME\.kiro\settings\mcp.json`.
 2. Merge the printed `lightstreamer-workbench-edge` entry into
    `mcpServers`. If the file is new, use the entire JSON output.
-   Replace any old Workbench entry. Preserve other servers.
+   If upgrading from 0.1.8, stop the old Workbench server and replace
+   its entry. Preserve other servers.
 3. Save and wait for Kiro to reconnect. If the path is unchanged after an upgrade, reconnect the server manually.
 4. In Kiro CLI, run `/mcp` and confirm that `lightstreamer-workbench-edge`
-   is running.
+   is running. In the IDE, check **MCP servers** in the Kiro panel.
+   This verifies the client configuration. Confirm browser access below.
 
 ## Start a website session
 
@@ -63,9 +60,10 @@ It prints JSON for Kiro. It does not change Kiro's settings.
 5. Ask Kiro to run the check below. Replace the example origin.
 
 > Use only the Workbench MCP server for Edge. Call list_authorized_tabs.
-> If exactly one tab matches `https://quotes.example`, use its tabId and
-> origin with start_session. Call get_status with the returned panelSessionId.
-> Report the tab, Coverage and active Subscriptions. Stop on ambiguity.
+> If exactly one tab matches `https://quotes.example`, check list_sessions.
+> Stop if the tab already has a session or the target is unclear. Otherwise
+> use its tabId and origin with start_session. Call get_status with the
+> returned panelSessionId. Report the tab and Coverage.
 > Do not reload, inject or send messages.
 
 Confirm the toolbar shows **Session active**. Check the returned tab
@@ -87,12 +85,12 @@ If another site remains allowed, confirm that `list_authorized_tabs` omits
 the revoked origin. Revoking the last grant disconnects the host. A new
 call should then report **No connected Workbench host**.
 
-To remove the test installation, delete only the
-Workbench entry from Kiro, remove the unpacked extension, then run this
-command from the checkout.
+To uninstall the companion, revoke all website grants and remove the
+Workbench entry from Kiro. Run this command in Windows PowerShell.
+You can keep the extension installed.
 
 ```powershell
-node agent/dist/cli.mjs uninstall --browser edge
+npx.cmd --yes lightstreamer-workbench-agent@0.2.0 uninstall --browser edge
 ```
 
 Record the Windows, Edge, Node, Kiro and Workbench versions. Keep personal
@@ -100,9 +98,10 @@ data, credentials and internal addresses out of shared reports.
 
 ## Optional application checks
 
-For a separate test that requires the [Workbench skill](../../.agents/skills/lightstreamer-workbench/SKILL.md),
-install it with its references. Verify Kiro loads it. Use an authorized
-test fixture. An application UI observation requires an independent check
+For a separate test with the [optional skill from npm](../browser-agent.md#get-the-optional-skill),
+copy the whole folder to `.kiro\skills\lightstreamer-workbench\` in
+the project. In a new Kiro chat, use `/lightstreamer-workbench` with an
+authorized test fixture. An application UI observation requires an independent check
 by the tester or an already authorized browser tool.
 
 ### Reproduce the original task

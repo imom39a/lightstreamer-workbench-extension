@@ -1,23 +1,26 @@
-A COMMAND Subscription uses `ADD`, `UPDATE`, and `DELETE` operations for each key. Workbench shows these operations in retained Event order. Use this order to inspect the sequence that reached the client.
+Trace one COMMAND key. `ADD` creates a row, `UPDATE` changes it and `DELETE` removes it. A later `ADD` starts a new lifecycle.
 
 ## Investigate a keyed lifecycle
 
-1. Select the applicable COMMAND Subscription, item, or listener in **Scope**.
-2. Filter **Ordered Evidence** by item or key.
-3. Read `ADD`, `UPDATE`, and `DELETE` in retained Event order.
-4. Check whether each operation is in the snapshot or live phase.
-5. Select an update.
-6. Inspect its Fields, changed fields, Source, and observation path in **Context**.
-7. Review **Notifications** for missing keys, duplicate operations, lost updates, limited Coverage, or snapshot limits.
+1. Select the COMMAND Subscription, item or listener in **Scope**.
+2. Filter **Ordered Evidence** by item and key. Different items can share a key.
+3. Read updates in retained order. Look for `ADD` and `DELETE` beside `U`. Select a row to check its command, changed fields, source and observation path in **Context**.
+4. Separate snapshot (`S`) from live updates. Check for **LOCAL** injections.
+5. Review **Notifications** for missing keys, duplicate operations, lost updates and limits on Coverage or snapshots.
 
-Workbench does not show a reconstructed COMMAND table as current server state. Use the captured Evidence sequence and its Coverage limit for your conclusion.
+If the first visible operation is an `UPDATE`, the `ADD` may predate Capture or have expired from [retained history]({{site}}docs/evidence/#retained-history).
 
 ## Internal state services
 
-Workbench derives COMMAND state from committed Evidence. It uses this state to validate Local Injection Drafts, prepare Scenarios, evaluate COMMAND Checkpoints, and create diagnostics. Retained Local Injection Evidence can be part of these local workflows. It does not change captured Server Evidence.
+Workbench derives two views from committed Evidence for each Subscription.
 
-Derived state is not direct access to server state. Late attachment, incomplete snapshots, lost updates, or Evidence retention failures can limit the result.
+- **Observed Server COMMAND State** uses captured Server Updates only.
+- **Local Effective COMMAND State** also includes successful Local Injected Updates once their Evidence is committed. Workbench uses it to validate Drafts, prepare Scenarios and evaluate COMMAND Checkpoints.
+
+Incomplete snapshots and Evidence Gaps limit these diagnostics. The server application remains authoritative.
 
 ## Snapshot behavior
 
-A COMMAND snapshot contains `ADD` operations for active keys. First-level snapshot completion does not prove completion for each second-level Subscription.
+A COMMAND snapshot contains `ADD` operations for active keys. `EOS` marks the end of the item's snapshot. Check second-level Subscriptions separately.
+
+To reproduce the sequence, [build a Local Injection Scenario]({{site}}docs/local-injection/#test-a-sequence).

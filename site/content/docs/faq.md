@@ -1,43 +1,41 @@
-## Which clients does Workbench support?
+## Which browsers and clients can I use?
 
-The official Lightstreamer Web Client. Workbench is not a generic WebSocket inspector. It observes the page's clients without connecting or subscribing for the application.
+Workbench supports the official Lightstreamer Web Client in Chrome and desktop Firefox 140+ on Windows, macOS and Linux. Use a regular browser window. Firefox private browsing is disabled. Workbench observes the connections and Subscriptions the application creates.
 
-## Which browsers does Workbench support?
+## Do I need Node.js?
 
-Chrome and desktop Firefox 140+ on Windows, macOS, and Linux. Firefox private browsing is disabled. See [Release notes]({{site}}releases/) for store availability. Safari is not supported yet.
+For [manual inspection in DevTools]({{site}}docs/getting-started/), the extension is enough. For a local MCP agent, use Workbench 2.2.0 with [Node companion 0.2.0]({{site}}docs/agent-access/). Setup requires Node.js 22.12.0 or later with npm. The agent skill is optional.
 
-## Does Local Injection reach the server?
+## Why does the toolbar say Allowed with no updates?
 
-No. It delivers an Item Update locally. Application listeners can still trigger other actions. See [Local Injection]({{site}}docs/local-injection/).
+**Allowed** saves permission for the website. Ask the agent to [start a session]({{site}}docs/agent-access/#check-the-connection). The badge shows **ON** during the session. Workbench records new activity. It cannot recover Item Updates that arrived before Capture began.
 
-## What does Server Injection send?
+## Can my agent see the panel I already have open?
 
-One reviewed Client Message through the page-owned client. It does not create an inbound Server Update. See [Server Injection]({{site}}docs/server-injection/).
+The MCP companion uses a separate website session. Opening DevTools creates a new history. To share an existing panel with a trusted browser agent, see [Share an existing panel]({{site}}docs/agent-access/#share-an-existing-panel).
 
-## Does Workbench show the server COMMAND state?
+## How do I stop agent access?
 
-No. It shows captured operations and diagnostics. Derived state supports validation and Scenarios but is not direct access to server state.
+**Stop session** ends Capture on this tab and keeps website permission. **Revoke access** removes permission and ends all website sessions for the origin. Use **Authorized websites** in the toolbar popup to revoke access after closing a tab.
 
 ## Can captured data leave the browser?
 
-Yes. Agent access can share requested Evidence with your model provider. You can also create exports. Usage analytics excludes captured data. See [Export and privacy]({{site}}docs/export-and-privacy/).
+Yes. An export saves data to a file. Other programs running as your user can use the companion on allowed websites. An agent can send requested Evidence to its model provider. Usage analytics excludes captured data. Read [Export and privacy]({{site}}docs/export-and-privacy/).
 
-## How long is Evidence retained?
+## How long does Workbench keep Evidence?
 
-Each website session and DevTools panel has its own temporary history. Stopping the session or closing the panel ends access to that history. Rolling limits remove the oldest Evidence while Capture continues. See [retained history]({{site}}docs/evidence/#retained-history) for capacity and cleanup details.
+Each website session and DevTools panel has a temporary history. At capacity, Workbench removes the oldest records while Capture continues. Closing the panel or stopping the session ends access to that history. See [retention limits]({{site}}docs/evidence/#retained-history).
 
-## Can an agent use Workbench?
+## Can an Injection change the server?
 
-Yes. Allow a website from the Workbench icon. An agent can then inspect Evidence and use Local Injection. Each Server Injection requires human review and approval. See [Agent access]({{site}}docs/agent-access/).
+[Local Injection]({{site}}docs/local-injection/) delivers an Item Update to application listeners. Those listeners can trigger other actions.
 
-## What do I need to install?
+[Server Injection]({{site}}docs/server-injection/) sends one real Client Message through the application's current Session. A person must approve each agent-prepared send. A successful send does not guarantee a Server Update.
 
-For manual inspection, install Workbench for your browser. For Claude Code, Codex, Kiro and other local agents, use [Workbench 2.2.0 and the Node companion]({{site}}docs/agent-access/#set-up-once). The [agent skill]({{site}}docs/agent-access/#optional-agent-skill) is optional.
+## Does Workbench know the current COMMAND state on the server?
 
-## Do I need to reload my Chrome tab after a Workbench update?
+Workbench can reconstruct [COMMAND key changes]({{site}}docs/command-state/) from captured operations. Missing events or an incomplete snapshot can leave gaps. Only the application server knows its authoritative state.
 
-Usually you can keep the app open. If the agent loses its connection, open the Workbench toolbar icon once on the affected tab and ask the agent to reconnect. Allow the website again if the update reset its grant. If you first installed Workbench after the app started, a reload may help capture clients that were already running. See [connection recovery]({{site}}docs/troubleshooting/#extension-context-invalidated).
+## Is Workbench an official Lightstreamer product?
 
-## Is this an official Lightstreamer product?
-
-No. This independent, [open-source project]({{github}}) uses the Apache-2.0 license.
+No. Workbench is an independent [open-source project]({{github}}) under the Apache-2.0 license.
