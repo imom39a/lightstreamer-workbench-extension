@@ -1,0 +1,105 @@
+name: Verify and publish the MCP companion
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_source:
+        description: Reviewed full commit SHA on main
+        type: string
+        required: true
+      expected_sha256:
+        description: SHA-256 of the reviewed npm pack archive
+        type: string
+        required: true
+      publish:
+        description: Publish the verified archive to npm as latest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: npm-companion
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Require the reviewed main revision
+        env:
+          SOURCE: ${{ inputs.expected_source }}
+        run: test "$GITHUB_REF" = refs/heads/main && test "$SOURCE" = "$GITHUB_SHA"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+      - run: npm ci
+      - run: npx --no vitest run tests/agent-native-setup.test.ts tests/agent-native-transport.test.ts tests/site-agent.test.ts --maxWorkers=1 --no-file-parallelism
+      - name: Build and verify the reviewed package
+        id: pack
+        env:
+          SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          version=$(node -p 'require("./agent/package.json").version')
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          npm run agent:pack
+          archive="lightstreamer-workbench-agent-$version.tgz"
+          test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$SHA256"
+          node scripts/verify-agent-package.mjs "$archive"
+      - uses: actions/upload-artifact@v6
+        id: upload
+        with:
+          name: companion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lightstreamer-workbench-agent-${{ steps.pack.outputs.version }}.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: inputs.publish && github.ref == 'refs/heads/main' && inputs.expected_source == github.sha
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v6
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+      - name: Publish the verified bytes with provenance and confirm registry integrity
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          package=lightstreamer-workbench-agent
+          archive="./$package-$VERSION.tgz"
+          test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$SHA256"
+          integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          url="https://registry.npmjs.org/$package/$VERSION"
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "$url")
+          case "$status" in
+            404) npm publish "$archive" --access public --provenance --ignore-scripts ;;
+            200) echo "Version already exists. Checking integrity without republishing." ;;
+            *) echo "Unexpected HTTP $status from npm" >&2; exit 1 ;;
+          esac
+          for attempt in {1..30}; do
+            if curl -fsS "$url" -o metadata.json; then
+              test "$(jq -r .dist.integrity metadata.json)" = "$integrity"
+              jq '{name,version,dist:{integrity:.dist.integrity,attestations:.dist.attestations}}' metadata.json
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
